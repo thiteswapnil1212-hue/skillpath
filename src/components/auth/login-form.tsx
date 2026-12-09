@@ -17,34 +17,90 @@ const roleLoginPaths: Record<AppRole, string> = {
   teacher: "/login/teacher",
 };
 
+type AuthResponse = {
+  mode: "authenticated";
+  role: AppRole | null;
+  email: string;
+  needsConfirmation?: boolean;
+};
+
 export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleMismatch?: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(roleMismatch ? "This account does not have access to this workspace." : "");
+  const [info, setInfo] = useState("");
   const [pending, setPending] = useState(false);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [signupRole, setSignupRole] = useState<AppRole>(role);
   const otherRole = role === "student" ? "teacher" : "student";
   const RoleIcon = role === "student" ? GraduationCap : Presentation;
+
+  async function signInWithDemoFallback(): Promise<boolean> {
+    // No Supabase configured: keep the old behaviour — any email/password
+    // opens the demo workspace. Real accounts need Supabase (see /api/auth/*).
+    const response = await fetch(role === "student" ? "/api/student/demo-login" : "/api/teacher/demo-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    const payload = await response.json() as ApiResponse<{ demoMode: true }>;
+    if (!response.ok || !payload.ok) throw new Error(payload.ok ? `${role} demo access could not be created.` : payload.error.message);
+    return true;
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setInfo("");
     setPending(true);
 
     try {
-      const response = await fetch(role === "student" ? "/api/student/demo-login" : "/api/teacher/demo-login", {
+      if (authMode === "signup") {
+        const response = await fetch("/api/auth/signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password, role: signupRole }),
+        });
+        const payload = await response.json() as ApiResponse<AuthResponse>;
+        if (!response.ok || !payload.ok) throw new Error(payload.ok ? "The account could not be created." : payload.error.message);
+        if (payload.data.needsConfirmation) {
+          setInfo("Account created. Check your email to confirm it, then sign in.");
+          setAuthMode("signin");
+          setPending(false);
+          return;
+        }
+        setPassword("");
+        router.replace(workspacePaths[payload.data.role ?? signupRole]);
+        router.refresh();
+        return;
+      }
+
+      const response = await fetch("/api/auth/signin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const payload = await response.json() as ApiResponse<{ demoMode: true }>;
-      if (!response.ok || !payload.ok) throw new Error(payload.ok ? `${role} demo access could not be created.` : payload.error.message);
+      const payload = await response.json() as ApiResponse<AuthResponse>;
+      if (!response.ok) {
+        if (!payload.ok && payload.error.code === "SUPABASE_NOT_CONFIGURED") {
+          await signInWithDemoFallback();
+          setPassword("");
+          router.replace(workspacePaths[role]);
+          router.refresh();
+          return;
+        }
+        throw new Error(payload.ok ? `${role} sign-in could not be completed.` : payload.error.message);
+      }
+      if (!payload.ok) throw new Error(payload.error.message);
       setPassword("");
-      router.replace(workspacePaths[role]);
+      // The account's role wins over the page's role: a teacher account that
+      // signs in on the student page lands in the teacher workspace.
+      router.replace(workspacePaths[payload.data.role ?? role]);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : `${role} demo access could not be created.`);
+      setError(submitError instanceof Error ? submitError.message : `${role} sign-in could not be completed.`);
       setPending(false);
     }
   }
@@ -102,8 +158,17 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
               </span>
             </div>
 
-            <h1 className="text-[2.65rem] font-bold leading-none tracking-[-.045em] text-ink sm:text-5xl">Sign in<span className="text-brand">.</span></h1>
-            <p className="mt-3 text-sm leading-6 text-white/55">Enter any email or name and password to continue.</p>
+            <h1 className="text-[2.65rem] font-bold leading-none tracking-[-.045em] text-ink sm:text-5xl">{authMode === "signup" ? "Create account" : "Sign in"}<span className="text-brand">.</span></h1>
+            <p className="mt-3 text-sm leading-6 text-white/55">
+              {authMode === "signup"
+                ? "Choose your role and create your account — your progress follows the account across browsers."
+                : "Use your account email and password — or any email and password to explore the demo workspace."}
+            </p>
+
+            <div className="mt-5 flex gap-2" role="tablist" aria-label="Sign in or create account">
+              <button type="button" role="tab" aria-selected={authMode === "signin"} onClick={() => { setAuthMode("signin"); setError(""); setInfo(""); }} className={`rounded-full px-4 py-2 text-xs font-bold ${authMode === "signin" ? "bg-brand text-[#171411]" : "border border-white/15 text-white/65 hover:text-ink"}`}>Sign in</button>
+              <button type="button" role="tab" aria-selected={authMode === "signup"} onClick={() => { setAuthMode("signup"); setError(""); setInfo(""); }} className={`rounded-full px-4 py-2 text-xs font-bold ${authMode === "signup" ? "bg-brand text-[#171411]" : "border border-white/15 text-white/65 hover:text-ink"}`}>Create account</button>
+            </div>
 
             {error && (
               <p role="alert" className="mt-5 rounded-xl border border-[#ff8e80]/20 bg-[#ff8e80]/[.07] px-4 py-3 text-sm leading-5 text-[#ffb3aa]">
@@ -111,7 +176,32 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
               </p>
             )}
 
+            {info && (
+              <p role="status" className="mt-5 rounded-xl border border-emerald-300/20 bg-emerald-300/[.07] px-4 py-3 text-sm leading-5 text-emerald-200">
+                {info}
+              </p>
+            )}
+
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+              {authMode === "signup" && (
+                <fieldset>
+                  <legend className="text-xs font-semibold text-white/75">I am joining as</legend>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {(["student", "teacher"] as AppRole[]).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={signupRole === option}
+                        onClick={() => setSignupRole(option)}
+                        className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-xs font-bold ${signupRole === option ? "border-brand/70 bg-brand/[.08] text-brand" : "border-white/[.09] bg-black/25 text-white/65 hover:border-white/20"}`}
+                      >
+                        {option === "student" ? <GraduationCap size={15} /> : <Presentation size={15} />}
+                        {option === "student" ? "Student" : "Teacher"}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               <label className="block text-xs font-semibold text-white/75">
                 Email or name
                 <span className="relative mt-2 block">
@@ -128,13 +218,13 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
                 </span>
               </label>
               <label className="block text-xs font-semibold text-white/75">
-                Password
+                Password{authMode === "signup" ? " (at least 8 characters)" : ""}
                 <span className="relative mt-2 block">
                   <LockKeyhole size={17} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
                   <input
                     type={showPassword ? "text" : "password"}
                     name="password"
-                    autoComplete="current-password"
+                    autoComplete={authMode === "signup" ? "new-password" : "current-password"}
                     required
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
@@ -150,7 +240,7 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
                 disabled={pending}
                 className="group flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] shadow-[0_8px_28px_rgba(232,185,106,.16)] transition hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-[0_12px_32px_rgba(232,185,106,.24)] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {pending ? "Signing in..." : `Sign in as ${role}`}
+                {pending ? (authMode === "signup" ? "Creating account..." : "Signing in...") : authMode === "signup" ? `Create ${signupRole} account` : `Sign in as ${role}`}
                 {!pending && <ArrowRight size={16} aria-hidden="true" className="transition-transform group-hover:translate-x-1" />}
               </button>
             </form>
