@@ -1,5 +1,6 @@
 import { runCountDownHiddenTests } from "@/features/code-execution";
-import { updateMissionMasteryFromSubmission } from "@/features/code-execution/mastery";
+import { isArenaMissionId, runMissionHiddenTests } from "@/features/code-execution/mission-tests";
+import { MISSION_CONCEPTS, updateMissionMasteryFromSubmission } from "@/features/code-execution/mastery";
 import { getOrCreateLearnerId, getLearnerMastery, saveLearnerMastery } from "@/features/assessments/mastery-store";
 import { apiFailure, apiSuccess } from "@/types/api";
 import type { ConceptMastery } from "@/types/domain";
@@ -29,12 +30,23 @@ export async function POST(request: Request): Promise<Response> {
   const parsed = await readBoundedJson(request);
   if (!parsed.ok) return Response.json(parsed.error, { status: parsed.status });
 
+  // missionId is read from the raw body: the execution validator only
+  // passes language/sourceCode/stdin through. Unknown missions are a 400,
+  // never silently run as countDown.
+  const requestedMissionId = (parsed.data as Record<string, unknown> | null)?.missionId;
+  if (requestedMissionId !== undefined && !isArenaMissionId(requestedMissionId)) {
+    return Response.json(apiFailure("UNKNOWN_MISSION", "Unknown arena mission."), { status: 400 });
+  }
+  const missionId = isArenaMissionId(requestedMissionId) ? requestedMissionId : "loop-count";
+
   const validation = validateCodeExecutionRequest(parsed.data);
   if (!validation.ok) {
     return Response.json(apiFailure(validation.code, validation.message), { status: validation.status });
   }
 
-  const execution = await runCountDownHiddenTests(validation.data, getCodeExecutionProvider());
+  const execution = missionId === "loop-count"
+    ? await runCountDownHiddenTests(validation.data, getCodeExecutionProvider())
+    : await runMissionHiddenTests(validation.data, missionId, getCodeExecutionProvider());
   if (execution.kind !== "hidden-tests") return executionFailure(execution.kind);
 
   const { result } = execution;
@@ -49,7 +61,12 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(apiFailure(failure.code, failure.message), { status: failure.status });
   }
 
-  const mastery = updateMissionMasteryFromSubmission(currentMastery, result.passed / result.total >= 0.6);
+  const mastery = updateMissionMasteryFromSubmission(
+    currentMastery,
+    result.passed / result.total >= 0.6,
+    new Date(),
+    MISSION_CONCEPTS[missionId] ?? ["loops"],
+  );
   try {
     await saveLearnerMastery(learnerId, mastery);
   } catch (error) {
