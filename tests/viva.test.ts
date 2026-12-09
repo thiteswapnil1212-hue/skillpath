@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateVivaAnswers, generateVivaQuestions, prepareVivaForSubmit, updateVivaMastery } from "@/features/viva/viva";
+import { evaluateVivaAnswers, generateVivaQuestions, prepareGenericVivaForSubmit, prepareVivaForSubmit, updateVivaMastery } from "@/features/viva/viva";
 
 const solution = `function countDown(initial: number): number[] {
   const counted: number[] = [];
@@ -172,5 +172,95 @@ describe("solution-based viva", () => {
 
     expect(duplicate.masteryCounted).toBe(false);
     expect(duplicate.mastery).toEqual(previous);
+  });
+});
+
+describe("generic reflection viva", () => {
+  it("asks return and collection questions for a JavaScript array-sum loop", () => {
+    const jsSum = `function sumArray(values) {
+  let total = 0;
+  for (let i = 0; i < values.length; i++) {
+    total += values[i];
+  }
+  return total;
+}`;
+    const viva = prepareGenericVivaForSubmit(jsSum);
+
+    expect(viva.questions.map((question) => question.id)).toEqual(["return-path", "accumulator-role"]);
+    expect(viva.questions[0].prompt).toContain("`return total`");
+    expect(viva.questions[1].prompt).toContain("`total`");
+    expect(viva.message).toContain("for reflection");
+  });
+
+  it("asks return and collection questions for a TypeScript reverse-string loop", () => {
+    const tsReverse = `function reverseString(text: string): string {
+  let reversed = "";
+  for (let i = text.length - 1; i >= 0; i--) {
+    reversed += text[i];
+  }
+  return reversed;
+}`;
+    const viva = prepareGenericVivaForSubmit(tsReverse);
+
+    expect(viva.questions).toHaveLength(2);
+    expect(viva.questions[0].prompt).toContain("`return reversed`");
+    expect(viva.questions[1].prompt).toContain("`reversed`");
+  });
+
+  it("asks return and collection questions for a Python max-element loop", () => {
+    const pythonMax = `def max_element(values):
+    largest = values[0]
+    for value in values:
+        if value > largest:
+            largest = value
+    return largest`;
+    const viva = prepareGenericVivaForSubmit(pythonMax);
+
+    expect(viva.questions).toHaveLength(2);
+    expect(viva.questions[0].prompt).toContain("`return largest`");
+    expect(viva.questions[1].prompt).toContain("`largest`");
+  });
+
+  it("returns no questions when no return path can be identified", () => {
+    const viva = prepareGenericVivaForSubmit("x = 1");
+
+    expect(viva.questions).toEqual([]);
+    expect(viva.message).toBe("Could not identify the return path and collection in your code to generate explanation questions.");
+  });
+});
+
+describe("JavaScript and TypeScript loop viva", () => {
+  it("generates 3 questions for a JavaScript countDown for loop", () => {
+    const jsCountDown = `function countDown(initial) {
+  const counted = [];
+  for (let cursor = initial; cursor >= 1; cursor -= 1) {
+    counted.push(cursor);
+  }
+  return counted;
+}`;
+    const questions = generateVivaQuestions(jsCountDown);
+
+    expect(questions).toHaveLength(3);
+    expect(questions[0].prompt).toContain("`cursor >= 1`");
+    expect(questions[1].prompt).toContain("`return counted`");
+    expect(questions[2].prompt).toContain("`counted`");
+  });
+
+  it("generates 3 questions for a TypeScript countDown while loop", () => {
+    const tsWhile = `function countDown(initial: number): number[] {
+  const counted: number[] = [];
+  let cursor = initial;
+  while (cursor >= 1) {
+    counted.push(cursor);
+    cursor -= 1;
+  }
+  return counted;
+}`;
+    const questions = generateVivaQuestions(tsWhile);
+
+    expect(questions).toHaveLength(3);
+    expect(questions[0].prompt).toContain("`cursor >= 1`");
+    expect(questions[1].prompt).toContain("`return counted`");
+    expect(questions[2].prompt).toContain("`counted`");
   });
 });
