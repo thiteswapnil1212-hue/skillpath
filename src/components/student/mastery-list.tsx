@@ -7,32 +7,55 @@ import { ArrowRight, Clock3, Sparkles } from "lucide-react";
 import { CONCEPT_GRAPH, selectNextMission } from "@/features/adaptive-learning";
 import { LEARNING_MISSIONS } from "@/data/learning";
 import { LEARNING_CONFIG } from "@/config/learning";
-import { readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import { SectionCard } from "@/components/ui/section-card";
 import type { ConceptId, ConceptMastery } from "@/types/domain";
 
-export function MasteryList({ learnerId }: { learnerId: string }) {
+// Sample progress for the demo learner, seeded into this browser only when
+// the demo workspace has no saved mastery yet. Never written for real learners.
+const DEMO_LEARNER_MASTERY: ConceptMastery[] = [
+  { conceptId: "variables", probability: 0.85, updatedAt: "2026-12-09T00:00:00.000Z" },
+  { conceptId: "conditionals", probability: 0.68, updatedAt: "2026-12-09T00:00:00.000Z" },
+  { conceptId: "loops", probability: 0.72, updatedAt: "2026-12-09T00:00:00.000Z" },
+  { conceptId: "arrays", probability: 0.58, updatedAt: "2026-12-09T00:00:00.000Z" },
+  { conceptId: "functions", probability: 0.42, updatedAt: "2026-12-09T00:00:00.000Z" },
+  { conceptId: "array-iteration", probability: 0.3, updatedAt: "2026-12-09T00:00:00.000Z" },
+];
+
+export function MasteryList({ learnerId, demoMode = false }: { learnerId: string; demoMode?: boolean }) {
   const [mastery, setMastery] = useState<ConceptMastery[]>([]);
   const [loadError, setLoadError] = useState("");
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
-        setMastery(readLocalMasteryRecord(learnerId).mastery);
+        const record = readLocalMasteryRecord(learnerId);
+        if (demoMode && record.mastery.length === 0) {
+          writeLocalMasteryRecord(learnerId, { mastery: DEMO_LEARNER_MASTERY });
+          setMastery(DEMO_LEARNER_MASTERY);
+        } else {
+          setMastery(record.mastery);
+        }
       } catch (error) {
         setLoadError(error instanceof Error ? error.message : "Saved browser mastery could not be loaded.");
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [learnerId]);
+  }, [learnerId, demoMode]);
 
   const byId = new Map(mastery.map((item) => [item.conceptId, item]));
   const missionMastery = useMemo(() => Object.fromEntries(mastery.map((item) => [item.conceptId, item.probability])) as Record<ConceptId, number>, [mastery]);
   const nextMission = mastery.length > 0
     ? selectNextMission(LEARNING_MISSIONS, missionMastery, LEARNING_CONFIG.masteryThreshold)?.mission ?? null
     : null;
+  const completedMissions = LEARNING_MISSIONS.filter((mission) => (byId.get(mission.conceptId)?.probability ?? 0) >= LEARNING_CONFIG.masteryThreshold);
   return (
     <SectionCard>
       <div><h2 className="text-lg font-bold text-ink">Concept mastery</h2><p className="mt-1 text-xs leading-5 text-muted">Saved estimates from completed checks and assignments.</p></div>
+      {demoMode && <div className="mt-4 rounded-xl border border-brand/25 bg-brand/[.06] p-4">
+        <p className="text-xs font-bold text-brand">Demo learner · Sample progress</p>
+        <p className="mt-1 text-xs leading-5 text-muted">This is sample data so you can explore the workspace without signing up. It lives only in this browser — your real progress stays separate.</p>
+        {completedMissions.length > 0 && <p className="mt-2 text-xs leading-5 text-muted">Completed missions: {completedMissions.map((mission) => mission.title).join(", ")}.</p>}
+      </div>}
       {loadError && <p role="alert" className="mt-4 text-xs text-[#ffb3aa]">{loadError}</p>}
       {mastery.length === 0 ? <div className="mt-5 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--panel-raised)] p-5 text-sm leading-6 text-muted">No mastery data has been recorded yet. Complete the assessment to start tracking concepts.</div> : <div className="mt-5 space-y-4">
         {CONCEPT_GRAPH.map((concept) => {
