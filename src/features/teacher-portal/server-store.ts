@@ -4,6 +4,7 @@ import path from "node:path";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import { assertLocalPersistenceAllowed } from "@/lib/persistence";
 import { visualExplanationSchema, type GeneratedQuestion, type TeacherDocument, type TeacherQuizSet } from "./contracts";
+import { getQuizSetClassIds, setQuizSetClasses } from "@/features/classes/classes";
 import { listDemoStudentProfiles } from "@/features/student-portal/demo-profile-store";
 import { listDemoStudentEvents, type StudentLearningEvent } from "@/features/student-portal/events";
 
@@ -170,6 +171,13 @@ export async function saveAssignment(assignment: TeacherQuizSet): Promise<void> 
     correct_answer: question.correctAnswer,
   })));
   if (answersError) throw new Error(`Could not save quiz answer keys: ${answersError.message}`);
+  // Class targeting is best effort here: when the service-role key is not
+  // configured the assignment itself is still saved, just untargeted.
+  try {
+    await setQuizSetClasses(assignment.id, assignment.classIds ?? []);
+  } catch (targetingError) {
+    console.error("Assignment class targeting could not be saved.", targetingError);
+  }
 }
 
 export async function listTeacherAssignments(ownerId: string): Promise<TeacherQuizSet[]> {
@@ -183,14 +191,15 @@ export async function listTeacherAssignments(ownerId: string): Promise<TeacherQu
     : { data: [], error: null };
   if (answersError) throw new Error(`Could not read quiz answer keys: ${answersError.message}`);
   const answerById = new Map((answers ?? []).map((answer) => [String(answer.question_id), String(answer.correct_answer)]));
-  return (data ?? []).map((row) => {
+  return Promise.all((data ?? []).map(async (row) => {
     const record = row as Record<string, unknown>;
     return {
       id: String(record.id), topicId: String(record.topic_id ?? record.id), ownerId: String(record.owner_id), title: String(record.title), subject: String(record.subject), topic: String(record.topic), instructions: String(record.instructions ?? ""), status: record.status as TeacherQuizSet["status"], learningStage: record.learning_stage === "practice" ? "practice" : "diagnostic", createdAt: String(record.created_at), visualExplanation: parseVisualExplanation(record.visual_explanation),
       publishedAt: typeof record.published_at === "string" ? record.published_at : undefined,
+      classIds: await getQuizSetClassIds(String(record.id)),
       questions: Array.isArray(record.quiz_questions) ? record.quiz_questions.map((item) => ({ ...rowToQuestion(item as Record<string, unknown>), correctAnswer: answerById.get(String((item as Record<string, unknown>).id)) ?? "" })) : [],
     };
-  });
+  }));
 }
 
 export async function listPublishedAssignments(demoMode = false): Promise<TeacherQuizSet[]> {
@@ -205,15 +214,16 @@ export async function listPublishedAssignments(demoMode = false): Promise<Teache
   }
   const { data, error } = await supabase.from("quiz_sets").select("*, quiz_questions(*)").eq("status", "published").or(`available_from.is.null,available_from.lte.${now}`).or(`due_at.is.null,due_at.gte.${now}`).order("created_at", { ascending: false });
   if (error) throw new Error(`Could not read published assignments: ${error.message}`);
-  return (data ?? []).map((row) => {
+  return Promise.all((data ?? []).map(async (row) => {
     const record = row as Record<string, unknown>;
     return {
       id: String(record.id), topicId: String(record.topic_id ?? record.id), ownerId: String(record.owner_id), title: String(record.title), subject: String(record.subject), topic: String(record.topic), instructions: String(record.instructions ?? ""), status: "published", learningStage: record.learning_stage === "practice" ? "practice" : "diagnostic", createdAt: String(record.created_at), visualExplanation: parseVisualExplanation(record.visual_explanation),
       publishedAt: typeof record.published_at === "string" ? record.published_at : undefined,
+      classIds: await getQuizSetClassIds(String(record.id)),
       // Do not select quiz_question_answers here. This is the student-safe path.
       questions: Array.isArray(record.quiz_questions) ? record.quiz_questions.map((item) => rowToQuestion(item as Record<string, unknown>)) : [],
     };
-  });
+  }));
 }
 
 export async function getAssignmentForAttempt(assignmentId: string, learnerId: string, demoMode = false): Promise<TeacherQuizSet | null> {
@@ -320,7 +330,7 @@ export async function listTeacherLearningRecords(ownerId: string): Promise<Array
   }));
   const profileById = new Map((profileRows ?? []).map((row) => [String(row.id), { id: String(row.id), email: String(row.email), createdAt: String(row.created_at), lastActivityAt: String(row.last_activity_at) }]));
   const events: StudentLearningEvent[] = (eventRows ?? []).map((row) => ({
-    id: String(row.id), learnerId: String(row.learner_id), assignmentId: String(row.quiz_set_id), topicId: String(row.topic_id),
+    id: String(row.id), learnerId: String(row.learner_id), assignmentId: row.quiz_set_id ? String(row.quiz_set_id) : "", topicId: row.topic_id ? String(row.topic_id) : "",
     type: row.event_type as StudentLearningEvent["type"], conceptId: typeof row.concept_id === "string" ? row.concept_id : undefined,
     occurredAt: String(row.occurred_at), metadata: row.metadata as StudentLearningEvent["metadata"],
   }));
