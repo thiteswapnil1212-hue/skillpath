@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { getAuthenticatedUser } from "@/lib/auth/session";
 
 const DEMO_STUDENT_COOKIE = "skillpath_demo_student_id";
 const LEARNER_COOKIE = "skillpath_learner_id";
@@ -7,7 +8,7 @@ const studentIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-
 export type StudentSession = {
   id: string;
   email: string;
-  mode: "demo";
+  mode: "demo" | "authenticated";
   createdAt?: string;
   lastActivityAt?: string;
 };
@@ -17,6 +18,14 @@ export function isStudentDemoModeEnabled(): boolean {
 }
 
 export async function getStudentSession(): Promise<StudentSession | null> {
+  // A signed-in account always wins over the demo cookie. Accounts whose
+  // role is teacher are not student sessions; they fall through to the demo
+  // check below and otherwise get a role-mismatch redirect.
+  const user = await getAuthenticatedUser();
+  if (user && user.role !== "teacher") {
+    return { id: user.id, email: user.email || "learner", mode: "authenticated" };
+  }
+
   const cookieStore = await cookies();
   const id = cookieStore.get(DEMO_STUDENT_COOKIE)?.value;
   if (!id || !studentIdPattern.test(id)) return null;
