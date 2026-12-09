@@ -10,7 +10,7 @@ export async function GET(): Promise<Response> {
     const assignments = await listPublishedAssignments(session.mode === "demo");
     return Response.json(apiSuccess(assignments.map((assignment) => ({
       id: assignment.id, topicId: assignment.topicId, learningStage: assignment.learningStage, title: assignment.title, subject: assignment.subject, topic: assignment.topic,
-      availableFrom: assignment.availableFrom, dueAt: assignment.dueAt, visualExplanation: assignment.visualExplanation ?? null,
+      availableFrom: assignment.availableFrom, dueAt: assignment.dueAt, visualExplanation: assignment.visualExplanation ?? null, classIds: assignment.classIds ?? [],
       questions: assignment.questions.map((question) => ({ id: question.id, type: question.type, prompt: question.prompt, options: question.options, topic: question.topic, difficulty: question.difficulty, conceptId: question.conceptId })),
     }))));
   } catch (error) {
