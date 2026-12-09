@@ -20,7 +20,7 @@ export default async function StudentPage() {
       </PageIntro>
       <div className="space-y-5">
         <PublishedAssignments />
-        <MasteryList learnerId={session.id} />
+        <MasteryList learnerId={session.id} demoMode={session.mode === "demo"} />
         <p className="border border-[var(--line)] bg-[var(--panel)] px-5 py-4 text-xs leading-5 text-muted">Progress and recommendations are based on saved assessment responses. Opening a topic alone does not mark it complete.</p>
       </div>
     </PageLayout>
