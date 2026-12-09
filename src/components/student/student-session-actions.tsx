@@ -13,8 +13,12 @@ export function StudentSessionActions({ role = "student", email, demoMode }: { r
     setPending(true);
     setError("");
     try {
-      const response = await fetch(role === "student" ? "/api/student/demo-login" : "/api/teacher/demo-login", { method: "DELETE" });
-      if (!response.ok) throw new Error("Could not end the demo session.");
+      // Demo sessions end at the demo-login route; signed-in accounts end at
+      // the auth route, which also clears the demo cookies and learner cookie.
+      const response = await fetch(demoMode
+        ? (role === "student" ? "/api/student/demo-login" : "/api/teacher/demo-login")
+        : "/api/auth/signout", { method: demoMode ? "DELETE" : "POST" });
+      if (!response.ok) throw new Error("Could not sign out.");
       router.replace(`/login/${role}`);
       router.refresh();
     } catch (signOutError) {
