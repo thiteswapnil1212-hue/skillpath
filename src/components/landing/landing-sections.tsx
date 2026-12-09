@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Check, Clock3, GitBranch, Layers3, Sparkles } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/text-animation";
+import { LEARNING_MISSIONS } from "@/data/learning";
+import { SUPPORTED_CODE_LANGUAGES } from "@/features/code-execution/validation";
 
 const testimonials = [
   { quote: "I stopped guessing what to practice. The next step was always visible.", name: "Maya R.", role: "Frontend learner" },
@@ -12,11 +15,50 @@ const testimonials = [
 ];
 
 export function LandingStats() {
+  const concepts = new Set(LEARNING_MISSIONS.map((mission) => mission.conceptId)).size;
+  const stats = [
+    { value: concepts, label: "Concepts mapped" },
+    { value: LEARNING_MISSIONS.length, label: "Focused missions" },
+    { value: SUPPORTED_CODE_LANGUAGES.length, label: "Languages ready" },
+  ];
   return <div className="grid grid-cols-3 border-y border-white/10 py-5 sm:max-w-xl sm:py-6">
-    {[{ value: 6, label: "Concepts mapped" }, { value: 24, label: "Focused missions" }, { value: 3, label: "Languages ready" }].map((stat) => <div key={stat.label} className="border-l border-white/10 pl-4 first:border-0 first:pl-0 sm:pl-6">
-      <p className="text-2xl font-semibold tracking-[-.04em] text-white sm:text-3xl"><AnimatedNumber value={stat.value} suffix="+" /></p><p className="mt-1 text-[10px] uppercase tracking-[.13em] text-white/35">{stat.label}</p>
+    {stats.map((stat) => <div key={stat.label} className="border-l border-white/10 pl-4 first:border-0 first:pl-0 sm:pl-6">
+      <p className="text-2xl font-semibold tracking-[-.04em] text-white sm:text-3xl"><AnimatedNumber value={stat.value} /></p><p className="mt-1 text-[10px] uppercase tracking-[.13em] text-white/35">{stat.label}</p>
     </div>)}
   </div>;
+}
+
+export function TryDemoButton() {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  async function startDemo() {
+    setPending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/student/demo-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "demo-learner@skillpath.demo", password: "demo" }),
+      });
+      if (!response.ok) {
+        setError("Could not start the demo. Please try again.");
+        return;
+      }
+      router.push("/student");
+      router.refresh();
+    } catch {
+      setError("Could not start the demo. Please try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+  return <span className="inline-flex flex-col items-start gap-1.5">
+    <button type="button" onClick={() => void startDemo()} disabled={pending} className="inline-flex items-center gap-2 border border-white/25 px-5 py-3.5 text-sm font-semibold text-white transition hover:border-brand hover:bg-white/[.06] disabled:opacity-60">
+      {pending ? "Starting demo…" : "Try demo"}
+    </button>
+    {error && <span role="alert" className="text-xs text-[#ffb3aa]">{error}</span>}
+  </span>;
 }
 
 export function MarqueeStrip() {
