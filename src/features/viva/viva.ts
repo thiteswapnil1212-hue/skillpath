@@ -14,6 +14,12 @@ interface VivaQuestionContext {
   inputName: string;
 }
 
+interface VivaReturnContext {
+  returnExpression: string;
+  collectionName: string;
+  inputName: string;
+}
+
 export interface VivaMasteryUpdate {
   understandingScore: number;
   mastery: ConceptMastery[];
@@ -28,12 +34,7 @@ function captureFirst(sourceCode: string, patterns: readonly RegExp[]): string |
   return undefined;
 }
 
-function getQuestionContext(sourceCode: string): VivaQuestionContext | null {
-  const condition = captureFirst(sourceCode, [
-    /\bfor\s*\([^;]*;\s*([^;]+);/,
-    /\bwhile\s*\(([^)]+)\)/,
-    /\bwhile\s+([^:\n]+):/,
-  ]);
+function getReturnContext(sourceCode: string): VivaReturnContext | null {
   const returnExpression = captureFirst(sourceCode, [/\breturn\s+([^;\n}]+)/]);
   const inputName = captureFirst(sourceCode, [
     /\bfunction\s+[A-Za-z_$][\w$]*\s*\(\s*([A-Za-z_$][\w$]*)/,
@@ -47,28 +48,62 @@ function getQuestionContext(sourceCode: string): VivaQuestionContext | null {
     /^\s*([A-Za-z_]\w*)\s*=\s*\[\s*\]/m,
   ]);
 
-  if (!condition || !returnExpression || !collectionName || !inputName) return null;
-  return { condition, returnExpression, collectionName, inputName };
+  if (!returnExpression || !collectionName || !inputName) return null;
+  return { returnExpression, collectionName, inputName };
+}
+
+function getQuestionContext(sourceCode: string): VivaQuestionContext | null {
+  const condition = captureFirst(sourceCode, [
+    /\bfor\s+[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\s+in\s+([^:\n]+):/,
+    /\bfor\s*\([^;]*;\s*([^;]+);/,
+    /\bwhile\s*\(([^)]+)\)/,
+    /\bwhile\s+([^:\n]+):/,
+  ]);
+  const returnContext = getReturnContext(sourceCode);
+  if (!condition || !returnContext) return null;
+  return { condition, ...returnContext };
 }
 
 export function generateVivaQuestions(sourceCode: string): VivaQuestion[] {
   const context = getQuestionContext(sourceCode);
-  if (!context) return [];
+  if (context) {
+    return [
+      {
+        id: "loop-condition",
+        prompt: `Your code checks \`${context.condition}\` in its loop. What does that condition test before each iteration, and when does the loop stop?`,
+        conceptId: "loops",
+      },
+      {
+        id: "return-path",
+        prompt: `When \`${context.inputName}\` is 1, what does the \`return ${context.returnExpression}\` path return?`,
+        conceptId: "loops",
+      },
+      {
+        id: "accumulator-role",
+        prompt: `What does your \`${context.collectionName}\` collection hold when the function finishes?`,
+        conceptId: "loops",
+      },
+    ];
+  }
+
+  // Fallback: no loop could be identified, but the function returns a
+  // collection. Ask about the return path and the collection instead of
+  // staying silent — the student still gets a viva to answer.
+  // NOTE: /api/viva/evaluate only accepts exactly 3 answers, so these 2
+  // fallback questions are display-only until that route accepts
+  // 2-question vivas (follow-up, not part of this change).
+  const returnContext = getReturnContext(sourceCode);
+  if (!returnContext) return [];
 
   return [
     {
-      id: "loop-condition",
-      prompt: `Your code checks \`${context.condition}\` in its loop. What does that condition test before each iteration, and when does the loop stop?`,
-      conceptId: "loops",
-    },
-    {
       id: "return-path",
-      prompt: `When \`${context.inputName}\` is 1, what does the \`return ${context.returnExpression}\` path return?`,
+      prompt: `What does the \`return ${returnContext.returnExpression}\` path return when the function finishes?`,
       conceptId: "loops",
     },
     {
       id: "accumulator-role",
-      prompt: `What does your \`${context.collectionName}\` collection hold when the function finishes?`,
+      prompt: `What does your \`${returnContext.collectionName}\` collection hold when the function finishes?`,
       conceptId: "loops",
     },
   ];
@@ -76,11 +111,16 @@ export function generateVivaQuestions(sourceCode: string): VivaQuestion[] {
 
 export function prepareVivaForSubmit(sourceCode: string): { questions: VivaQuestion[]; message: string } {
   const questions = generateVivaQuestions(sourceCode);
+  if (questions.length === 3) return { questions, message: "" };
+  if (questions.length > 0) {
+    return {
+      questions,
+      message: "We could not identify the loop in your code, so these questions focus on what your function returns and collects.",
+    };
+  }
   return {
     questions,
-    message: questions.length === 3
-      ? ""
-      : "Could not identify the loop, return path, and collection in your code to generate explanation questions.",
+    message: "Could not identify the loop, return path, and collection in your code to generate explanation questions.",
   };
 }
 
