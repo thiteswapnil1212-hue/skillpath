@@ -110,6 +110,8 @@ export interface TeacherQuizSet {
   publishedAt?: string;
   availableFrom?: string;
   dueAt?: string;
+  /** Classes this assignment is assigned to. Empty or missing = published to everyone. */
+  classIds?: string[];
   visualExplanation?: VisualExplanation | null;
   questions: GeneratedQuestion[];
 }
