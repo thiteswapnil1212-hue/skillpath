@@ -1,0 +1,201 @@
+import type { CodeExecutionRequest, CodeExecutionResult } from "@/types/domain";
+import { executeCode, DEFAULT_PROVIDER_TIMEOUT_MS } from "./orchestrator";
+import type { CodeExecutionProvider, ExecutionOutcome } from "./contracts";
+
+// Same result marker as the countDown harness, so the client and the server
+// parse hidden-test output the same way for every arena mission.
+export const MISSION_HIDDEN_TEST_RESULT_MARKER = "__SKILLPATH_HIDDEN_TESTS__";
+
+export interface MissionHiddenTestCase {
+  caseId: string;
+  args: unknown[];
+  expected: unknown;
+}
+
+export interface MissionHiddenTests {
+  id: string;
+  functionName: { typescript: string; javascript: string; python: string };
+  cases: MissionHiddenTestCase[];
+}
+
+export interface HiddenTestCaseResult {
+  caseId: string;
+  passed: boolean;
+}
+
+export interface MissionTestResult {
+  cases: HiddenTestCaseResult[];
+  passed: number;
+  total: number;
+  verdict: "passed" | "failed";
+}
+
+export type MissionExecutionOutcome =
+  | { kind: "hidden-tests"; result: MissionTestResult }
+  | Exclude<ExecutionOutcome, { kind: "result" }>;
+
+/**
+ * Hidden tests for the generic arena missions. Each mission has exactly 5
+ * cases, matching the countDown harness, so the submission response contract
+ * (5 cases, total 5) holds for every mission. Expected values are compared
+ * by JSON, so no per-mission comparison code is needed.
+ */
+export const MISSION_HIDDEN_TESTS: Record<string, MissionHiddenTests> = {
+  "array-sum": {
+    id: "array-sum",
+    functionName: { typescript: "sumArray", javascript: "sumArray", python: "sum_array" },
+    cases: [
+      { caseId: "sum-123", args: [[1, 2, 3]], expected: 6 },
+      { caseId: "sum-neg", args: [[-1, 5]], expected: 4 },
+      { caseId: "sum-empty", args: [[]], expected: 0 },
+      { caseId: "sum-single", args: [[10]], expected: 10 },
+      { caseId: "sum-repeat", args: [[2, 2, 2, 2]], expected: 8 },
+    ],
+  },
+  "reverse-string": {
+    id: "reverse-string",
+    functionName: { typescript: "reverseString", javascript: "reverseString", python: "reverse_string" },
+    cases: [
+      { caseId: "reverse-hello", args: ["hello"], expected: "olleh" },
+      { caseId: "reverse-empty", args: [""], expected: "" },
+      { caseId: "reverse-single", args: ["a"], expected: "a" },
+      { caseId: "reverse-palindrome", args: ["racecar"], expected: "racecar" },
+      { caseId: "reverse-two", args: ["ab"], expected: "ba" },
+    ],
+  },
+  "max-element": {
+    id: "max-element",
+    functionName: { typescript: "maxElement", javascript: "maxElement", python: "max_element" },
+    cases: [
+      { caseId: "max-mixed", args: [[3, 1, 4]], expected: 4 },
+      { caseId: "max-negative", args: [[-5, -2, -9]], expected: -2 },
+      { caseId: "max-single", args: [[7]], expected: 7 },
+      { caseId: "max-ascending", args: [[1, 2, 3, 4, 5]], expected: 5 },
+      { caseId: "max-zeros", args: [[0, 0]], expected: 0 },
+    ],
+  },
+};
+
+export const ARENA_MISSION_IDS = ["loop-count", "array-sum", "reverse-string", "max-element"] as const;
+export type ArenaMissionId = (typeof ARENA_MISSION_IDS)[number];
+
+export function isArenaMissionId(value: unknown): value is ArenaMissionId {
+  return typeof value === "string" && (ARENA_MISSION_IDS as readonly string[]).includes(value);
+}
+
+export function getMissionHiddenTests(missionId: string): MissionHiddenTests | null {
+  return MISSION_HIDDEN_TESTS[missionId] ?? null;
+}
+
+function pythonCasesLiteral(tests: MissionHiddenTests): string {
+  // JSON never contains a single quote unless a case string does; escape
+  // backslashes and single quotes so the JSON stays a valid Python string.
+  return JSON.stringify(tests.cases).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+}
+
+export function buildMissionHarness(missionId: string, language: CodeExecutionRequest["language"]): string {
+  const tests = getMissionHiddenTests(missionId);
+  if (!tests) throw new TypeError(`No hidden tests are defined for mission "${missionId}".`);
+  const fn = tests.functionName[language];
+
+  if (language === "python") {
+    return `
+import json
+__skillpath_cases = json.loads('${pythonCasesLiteral(tests)}')
+__skillpath_results = []
+for __case in __skillpath_cases:
+    try:
+        __actual = ${fn}(*__case["args"])
+        __passed = json.dumps(__actual, sort_keys=True) == json.dumps(__case["expected"], sort_keys=True)
+        __skillpath_results.append({"caseId": __case["caseId"], "passed": __passed})
+    except Exception:
+        __skillpath_results.append({"caseId": __case["caseId"], "passed": False})
+print("${MISSION_HIDDEN_TEST_RESULT_MARKER}" + json.dumps(__skillpath_results, separators=(",", ":")))
+`;
+  }
+
+  const call =
+    language === "typescript"
+      ? `(${fn} as (...args: unknown[]) => unknown)(...args)`
+      : `${fn}(...args)`;
+  return `
+const __skillpathCases = ${JSON.stringify(tests.cases)};
+const __skillpathResults = __skillpathCases.map(({ caseId, args, expected }) => {
+  try {
+    const actual = ${call};
+    return { caseId, passed: JSON.stringify(actual) === JSON.stringify(expected) };
+  } catch {
+    return { caseId, passed: false };
+  }
+});
+console.log("${MISSION_HIDDEN_TEST_RESULT_MARKER}" + JSON.stringify(__skillpathResults));
+`;
+}
+
+function outputOf(result: CodeExecutionResult): string | null {
+  if (result.output !== undefined) return result.output;
+  if (result.stdout !== undefined) return result.stdout;
+  return null;
+}
+
+export function parseMissionTestOutput(output: string, missionId: string): MissionTestResult | null {
+  const tests = getMissionHiddenTests(missionId);
+  if (!tests) return null;
+  const resultLine = output
+    .split(/\r?\n/)
+    .reverse()
+    .find((line) => line.startsWith(MISSION_HIDDEN_TEST_RESULT_MARKER));
+  if (!resultLine) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(resultLine.slice(MISSION_HIDDEN_TEST_RESULT_MARKER.length)) as unknown;
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length !== tests.cases.length) return null;
+
+  const cases: HiddenTestCaseResult[] = [];
+  for (let index = 0; index < tests.cases.length; index += 1) {
+    const item: unknown = parsed[index];
+    if (
+      !item
+      || typeof item !== "object"
+      || (item as Record<string, unknown>).caseId !== tests.cases[index].caseId
+      || typeof (item as Record<string, unknown>).passed !== "boolean"
+    ) {
+      return null;
+    }
+    cases.push({
+      caseId: tests.cases[index].caseId,
+      passed: (item as Record<string, boolean>).passed,
+    });
+  }
+
+  const passed = cases.filter((testCase) => testCase.passed).length;
+  return {
+    cases,
+    passed,
+    total: tests.cases.length,
+    verdict: passed === tests.cases.length ? "passed" : "failed",
+  };
+}
+
+export async function runMissionHiddenTests(
+  request: CodeExecutionRequest,
+  missionId: string,
+  provider?: CodeExecutionProvider | null,
+  timeoutMs = DEFAULT_PROVIDER_TIMEOUT_MS,
+): Promise<MissionExecutionOutcome> {
+  const harnessedRequest: CodeExecutionRequest = {
+    language: request.language,
+    sourceCode: `${request.sourceCode}\n${buildMissionHarness(missionId, request.language)}`,
+  };
+  const outcome = await executeCode(harnessedRequest, provider, timeoutMs);
+  if (outcome.kind !== "result") return outcome;
+  if (outcome.result.status !== "completed") return { kind: "provider-error" };
+
+  const output = outputOf(outcome.result);
+  const result = output === null ? null : parseMissionTestOutput(output, missionId);
+  return result ? { kind: "hidden-tests", result } : { kind: "provider-error" };
+}
