@@ -1,0 +1,186 @@
+import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
+import { getTeacherSession } from "@/lib/auth/teacher-session";
+import { getStudentSession } from "@/lib/auth/student-session";
+
+/**
+ * Class and roster helpers. Classes live only in Supabase (members are
+ * auth.users ids) — there is no local-file fallback, so every function
+ * returns null when Supabase is not configured and callers answer 503.
+ */
+
+export interface ClassRow {
+  id: string;
+  name: string;
+  inviteCode: string;
+  teacherId: string;
+  createdAt: string;
+}
+
+export interface ClassMemberRow {
+  classId: string;
+  studentId: string;
+  studentEmail: string | null;
+  joinedAt: string;
+}
+
+const INVITE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** 8 readable characters (no 0/O/1/I), e.g. "K7Q2-M9XD". */
+export function generateInviteCode(random: () => number = Math.random): string {
+  const pick = () => INVITE_CODE_ALPHABET[Math.floor(random() * INVITE_CODE_ALPHABET.length)];
+  const raw = Array.from({ length: 8 }, pick).join("");
+  return `${raw.slice(0, 4)}-${raw.slice(4)}`;
+}
+
+export function isInviteCode(value: string): boolean {
+  return /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(value);
+}
+
+function toClassRow(row: Record<string, unknown>): ClassRow {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    inviteCode: String(row.invite_code),
+    teacherId: String(row.teacher_id),
+    createdAt: String(row.created_at),
+  };
+}
+
+/** The signed-in teacher's classes, newest first. Null when Supabase is down. */
+export async function listTeacherClasses(): Promise<ClassRow[] | null> {
+  const session = await getTeacherSession();
+  if (!session || session.mode !== "authenticated") return null;
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from("classes")
+    .select("id, name, invite_code, teacher_id, created_at")
+    .eq("teacher_id", session.teacherId)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`Could not list classes: ${error.message}`);
+  return (data ?? []).map((row) => toClassRow(row as Record<string, unknown>));
+}
+
+/** Creates a class owned by the signed-in teacher. */
+export async function createClass(name: string): Promise<ClassRow | null> {
+  const session = await getTeacherSession();
+  if (!session || session.mode !== "authenticated") return null;
+  const admin = createSupabaseAdminClient();
+  if (!admin) return null;
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 80) throw new TypeError("Class name must be 1-80 characters.");
+  // Retry on the rare invite-code collision (unique index on invite_code).
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const { data, error } = await admin
+      .from("classes")
+      .insert({ name: trimmed, invite_code: generateInviteCode(), teacher_id: session.teacherId })
+      .select("id, name, invite_code, teacher_id, created_at")
+      .single();
+    if (!error && data) return toClassRow(data as Record<string, unknown>);
+    if (!error || !/duplicate|unique/i.test(error.message)) {
+      throw new Error(`Could not create class: ${error?.message ?? "unknown error"}`);
+    }
+  }
+  throw new Error("Could not create class: invite code collision, try again.");
+}
+
+/** The signed-in student's classes, newest first. Null when Supabase is down. */
+export async function listStudentClasses(): Promise<ClassRow[] | null> {
+  const session = await getStudentSession();
+  if (!session || session.mode !== "authenticated") return null;
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from("class_members")
+    .select("classes(id, name, invite_code, teacher_id, created_at)")
+    .eq("student_id", session.studentId)
+    .order("joined_at", { ascending: false });
+  if (error) throw new Error(`Could not list your classes: ${error.message}`);
+  return (data ?? [])
+    .map((row) => row.classes as Record<string, unknown> | null)
+    .filter((row): row is Record<string, unknown> => row !== null)
+    .map(toClassRow);
+}
+
+/** Joins the signed-in student to the class with this invite code. */
+export async function joinClassByInviteCode(inviteCode: string): Promise<ClassRow | null> {
+  const session = await getStudentSession();
+  if (!session || session.mode !== "authenticated") return null;
+  const code = inviteCode.trim().toUpperCase();
+  if (!isInviteCode(code)) throw new TypeError("Enter the invite code exactly as shown, e.g. K7Q2-M9XD.");
+  const admin = createSupabaseAdminClient();
+  if (!admin) return null;
+  const { data: classRow, error: classError } = await admin
+    .from("classes")
+    .select("id, name, invite_code, teacher_id, created_at")
+    .eq("invite_code", code)
+    .maybeSingle();
+  if (classError) throw new Error(`Could not join class: ${classError.message}`);
+  if (!classRow) return null;
+  const { error } = await admin.from("class_members").upsert(
+    { class_id: classRow.id, student_id: session.studentId, student_email: session.email ?? null },
+    { onConflict: "class_id,student_id", ignoreDuplicates: true },
+  );
+  if (error) throw new Error(`Could not join class: ${error.message}`);
+  return toClassRow(classRow as Record<string, unknown>);
+}
+
+/** Members of a class the signed-in teacher owns. Null when Supabase is down. */
+export async function listClassMembers(classId: string): Promise<ClassMemberRow[] | null> {
+  const session = await getTeacherSession();
+  if (!session || session.mode !== "authenticated") return null;
+  const admin = createSupabaseAdminClient();
+  if (!admin) return null;
+  const { data: owned, error: ownedError } = await admin
+    .from("classes").select("id").eq("id", classId).eq("teacher_id", session.teacherId).maybeSingle();
+  if (ownedError) throw new Error(`Could not list members: ${ownedError.message}`);
+  if (!owned) return null;
+  const { data, error } = await admin
+    .from("class_members")
+    .select("class_id, student_id, student_email, joined_at")
+    .eq("class_id", classId)
+    .order("joined_at", { ascending: true });
+  if (error) throw new Error(`Could not list members: ${error.message}`);
+  return (data ?? []).map((row) => ({
+    classId: String(row.class_id),
+    studentId: String(row.student_id),
+    studentEmail: row.student_email ? String(row.student_email) : null,
+    joinedAt: String(row.joined_at),
+  }));
+}
+
+/** Replaces the classes an assignment is assigned to (empty = everyone). */
+export async function setQuizSetClasses(quizSetId: string, classIds: string[]): Promise<void> {
+  const session = await getTeacherSession();
+  if (!session || session.mode !== "authenticated") throw new Error("Sign in as a teacher first.");
+  const admin = createSupabaseAdminClient();
+  if (!admin) throw new Error("Classes need Supabase. Configure it first.");
+  // Only the assignment's owner may retarget it.
+  const { data: owned, error: ownedError } = await admin
+    .from("quiz_sets").select("id").eq("id", quizSetId).eq("teacher_id", session.teacherId).maybeSingle();
+  if (ownedError) throw new Error(`Could not retarget assignment: ${ownedError.message}`);
+  if (!owned) throw new Error("Assignment not found.");
+  // Only the teacher's own classes may be targeted.
+  const { data: classes, error: classesError } = await admin
+    .from("classes").select("id").eq("teacher_id", session.teacherId);
+  if (classesError) throw new Error(`Could not retarget assignment: ${classesError.message}`);
+  const ownIds = new Set((classes ?? []).map((row) => String(row.id)));
+  const targets = [...new Set(classIds)].filter((classId) => ownIds.has(classId));
+  const { error: deleteError } = await admin.from("quiz_set_classes").delete().eq("quiz_set_id", quizSetId);
+  if (deleteError) throw new Error(`Could not retarget assignment: ${deleteError.message}`);
+  if (targets.length === 0) return;
+  const { error: insertError } = await admin
+    .from("quiz_set_classes")
+    .insert(targets.map((classId) => ({ quiz_set_id: quizSetId, class_id: classId })));
+  if (insertError) throw new Error(`Could not retarget assignment: ${insertError.message}`);
+}
+
+/** Class ids an assignment is assigned to (empty = published to everyone). */
+export async function getQuizSetClassIds(quizSetId: string): Promise<string[]> {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("quiz_set_classes").select("class_id").eq("quiz_set_id", quizSetId);
+  if (error) throw new Error(`Could not read assignment classes: ${error.message}`);
+  return (data ?? []).map((row) => String(row.class_id));
+}
