@@ -98,6 +98,52 @@ describe("solution-based viva", () => {
     expect(prompts[2]).toContain("`values`");
   });
 
+  it("parses a Python for-in range loop and generates questions with the range expression", () => {
+    const python = `def count_down(first):
+    values = []
+    for i in range(first, 0, -1):
+        values.append(i)
+    return values`;
+    const prompts = generateVivaQuestions(python).map((question) => question.prompt);
+
+    expect(prompts).toHaveLength(3);
+    expect(prompts[0]).toContain("`range(first, 0, -1)`");
+    expect(prompts[1]).toContain("`first` is 1");
+    expect(prompts[2]).toContain("`values`");
+  });
+
+  it("generates questions for a Python for-in loop over a collection", () => {
+    const python = `def show_all(values):
+    seen = []
+    for x in values:
+        seen.append(x)
+    return seen`;
+    const questions = generateVivaQuestions(python);
+
+    expect(questions.length).toBeGreaterThan(0);
+    expect(questions.map((question) => question.id)).toContain("loop-condition");
+    expect(questions[0].prompt).toContain("`values`");
+  });
+
+  it("falls back to generic return and collection questions when no loop can be identified", () => {
+    const noLoop = `def pick_first(values):
+    picked = []
+    picked.append(values[0])
+    return picked`;
+    const viva = prepareVivaForSubmit(noLoop);
+
+    expect(viva.questions.map((question) => question.id)).toEqual(["return-path", "accumulator-role"]);
+    expect(viva.message).toContain("could not identify the loop");
+    expect(viva.questions.length).toBeGreaterThan(0);
+  });
+
+  it("still returns no questions when neither a loop nor a return path can be identified", () => {
+    const viva = prepareVivaForSubmit("x = 1");
+
+    expect(viva.questions).toEqual([]);
+    expect(viva.message).toBe("Could not identify the loop, return path, and collection in your code to generate explanation questions.");
+  });
+
   it("feeds viva understanding into the loops BKT update", () => {
     const priorMastery = [{ conceptId: "loops", probability: 0.5 }];
     const highUnderstanding = updateVivaMastery(priorMastery, [
