@@ -8,9 +8,11 @@ import type { IDisposable } from "monaco-editor";
 import { Check, Play, Send, Settings2 } from "lucide-react";
 import type { ApiResponse } from "@/types/api";
 import { isCodeExecutionResult, type CodeExecutionRequest, type CodeExecutionResult, type ConceptMastery, type SessionEvent, type VivaEvaluation, type VivaQuestion } from "@/types/domain";
+import { ARENA_MISSION_DETAILS } from "@/data/learning";
 import { buildCountDownHarness, parseCountDownTestOutput, type CountDownTestResult } from "@/features/code-execution/count-down-tests";
-import { updateMissionMasteryFromSubmission } from "@/features/code-execution/mastery";
-import { evaluateVivaAnswers, prepareVivaForSubmit, updateVivaMastery } from "@/features/viva/viva";
+import { buildMissionHarness, parseMissionTestOutput } from "@/features/code-execution/mission-tests";
+import { MISSION_CONCEPTS, updateMissionMasteryFromSubmission } from "@/features/code-execution/mastery";
+import { evaluateVivaAnswers, prepareGenericVivaForSubmit, prepareVivaForSubmit, updateVivaMastery } from "@/features/viva/viva";
 import { countLocalVivaAttempt, getOrCreateBrowserLearnerId, hasLocalVivaAttempt, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import { SessionReplay } from "@/components/coding/session-replay";
 import { MagneticButton } from "@/components/ui/magnetic-button";
@@ -23,12 +25,6 @@ const Monaco = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
   loading: () => <div className="grid h-[390px] place-items-center bg-[#101b22] text-sm text-white/55">Loading editor…</div>,
 });
-
-const starterCode: Record<CodeExecutionRequest["language"], string> = {
-  typescript: "function countDown(start: number): number[] {\n  const values: number[] = [];\n\n  // Add each number from start down to 1.\n\n  return values;\n}\n\nconsole.log(countDown(3));",
-  javascript: "function countDown(start) {\n  const values = [];\n\n  // Add each number from start down to 1.\n\n  return values;\n}\n\nconsole.log(countDown(3));",
-  python: "def count_down(start):\n    values = []\n\n    # Add each number from start down to 1.\n\n    return values\n\nprint(count_down(3))",
-};
 
 function isApiFailure(payload: unknown): payload is Extract<ApiResponse<CodeExecutionResult>, { ok: false }> {
   if (!payload || typeof payload !== "object") return false;
@@ -71,7 +67,7 @@ function describeFailure(code: string | undefined, fallback: string) {
     case "EXECUTION_PROVIDER_TIMEOUT":
       return "Timeout: the execution provider stopped waiting after 12 seconds.";
     case "MASTERY_PERSISTENCE_FAILED":
-      return "The code ran, but loop mastery could not be saved. Please try again.";
+      return "The code ran, but mastery could not be saved. Please try again.";
     case "UNSUPPORTED_LANGUAGE":
       return "This language is not supported by the execution API.";
     case "SOURCE_REQUIRED":
@@ -103,10 +99,13 @@ function hasExecutionOutput(result: CodeExecutionResult) {
   return result.stdout.length > 0 || result.stderr.length > 0;
 }
 
-export function CodeEditor({ learnerId: initialLearnerId }: { learnerId?: string }) {
+export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learnerId?: string; missionId?: string }) {
+  const missionDetail = ARENA_MISSION_DETAILS[missionId ?? "loop-count"] ?? ARENA_MISSION_DETAILS["loop-count"];
+  const activeMissionId = missionDetail.id;
+  const isCountDownMission = activeMissionId === "loop-count";
   const [learnerId, setLearnerId] = useState(initialLearnerId ?? "");
   const [language, setLanguage] = useState<CodeExecutionRequest["language"]>("typescript");
-  const [sourceCode, setSourceCode] = useState(starterCode.typescript);
+  const [sourceCode, setSourceCode] = useState(missionDetail.starterCode.typescript);
   const [stdin, setStdin] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("Ready to run. Choose Run to execute your code.");
@@ -238,7 +237,7 @@ export function CodeEditor({ learnerId: initialLearnerId }: { learnerId?: string
 
   function changeLanguage(nextLanguage: CodeExecutionRequest["language"]) {
     setLanguage(nextLanguage);
-    setSourceCode(starterCode[nextLanguage]);
+    setSourceCode(missionDetail.starterCode[nextLanguage]);
     setExecution(null);
     setSubmission(null);
     setVivaQuestions([]);
@@ -290,7 +289,7 @@ export function CodeEditor({ learnerId: initialLearnerId }: { learnerId?: string
       setMessage(firstRun ? "Loading Python runtime…" : action === "submit" ? "Running hidden tests locally…" : "Running Python locally…");
       try {
         const pythonSource = action === "submit"
-          ? `${submittedSource}\n${buildCountDownHarness("python")}`
+          ? `${submittedSource}\n${isCountDownMission ? buildCountDownHarness("python") : buildMissionHarness(activeMissionId, "python")}`
           : submittedSource;
         const result = await runPython(pythonSource);
         if ("error" in result) {
@@ -301,23 +300,25 @@ export function CodeEditor({ learnerId: initialLearnerId }: { learnerId?: string
         }
 
         if (action === "submit") {
-          const hiddenTests = parseCountDownTestOutput(result.output);
+          const hiddenTests = isCountDownMission
+            ? parseCountDownTestOutput(result.output)
+            : parseMissionTestOutput(result.output, activeMissionId);
           if (!hiddenTests) {
             setErrorCode("INVALID_PYTHON_OUTPUT");
-            setMessage("The Python runtime finished, but the hidden-test output was not valid. Check that count_down returns a list and try again.");
+            setMessage(`The Python runtime finished, but the hidden-test output was not valid. Check that ${missionDetail.functionName.python} returns the expected result and try again.`);
             return;
           }
-          const mastery = updateMissionMasteryFromSubmission(localPythonMastery.current, hiddenTests.passed / hiddenTests.total >= 0.6);
+          const mastery = updateMissionMasteryFromSubmission(localPythonMastery.current, hiddenTests.passed / hiddenTests.total >= 0.6, new Date(), MISSION_CONCEPTS[activeMissionId] ?? ["loops"]);
           try {
             saveLocalMastery(mastery);
           } catch (saveError) {
-            setTimelineError(saveError instanceof Error ? saveError.message : "Loop mastery could not be saved locally.");
+            setTimelineError(saveError instanceof Error ? saveError.message : "Mastery could not be saved locally.");
           }
           setSubmission({ ...hiddenTests, mastery });
           const passedThreshold = hiddenTests.passed / hiddenTests.total >= 0.6;
-          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${passedThreshold ? " Loop mastery was updated locally." : " Pass at least 3 hidden tests to unlock the viva."}`);
+          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${passedThreshold ? " Mastery was updated locally." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
           if (passedThreshold) {
-            const viva = prepareVivaForSubmit(submittedSource);
+            const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
             setVivaQuestions(viva.questions);
             setVivaMessage(viva.message);
           }
@@ -335,7 +336,7 @@ export function CodeEditor({ learnerId: initialLearnerId }: { learnerId?: string
       setMessage(action === "run" ? "Running JavaScript locally…" : action === "hostile" ? "Running hostile input with a 12-second local timeout…" : "Running hidden tests locally…");
       try {
         const javascriptSource = action === "submit"
-          ? `${submittedSource}\n${buildCountDownHarness("javascript")}`
+          ? `${submittedSource}\n${isCountDownMission ? buildCountDownHarness("javascript") : buildMissionHarness(activeMissionId, "javascript")}`
           : submittedSource;
         const result = await runJavaScript(javascriptSource);
         if ("error" in result) {
@@ -346,23 +347,25 @@ export function CodeEditor({ learnerId: initialLearnerId }: { learnerId?: string
         }
 
         if (action === "submit") {
-          const hiddenTests = parseCountDownTestOutput(result.output);
+          const hiddenTests = isCountDownMission
+            ? parseCountDownTestOutput(result.output)
+            : parseMissionTestOutput(result.output, activeMissionId);
           if (!hiddenTests) {
             setErrorCode("INVALID_JAVASCRIPT_OUTPUT");
-            setMessage("The JavaScript worker finished, but the hidden-test output was not valid. Check that countDown returns an array and try again.");
+            setMessage(`The JavaScript worker finished, but the hidden-test output was not valid. Check that ${missionDetail.functionName.javascript} returns the expected result and try again.`);
             return;
           }
           const passedThreshold = hiddenTests.passed / hiddenTests.total >= 0.6;
-          const mastery = updateMissionMasteryFromSubmission(localPythonMastery.current, passedThreshold);
+          const mastery = updateMissionMasteryFromSubmission(localPythonMastery.current, passedThreshold, new Date(), MISSION_CONCEPTS[activeMissionId] ?? ["loops"]);
           try {
             saveLocalMastery(mastery);
           } catch (saveError) {
-            setTimelineError(saveError instanceof Error ? saveError.message : "Loop mastery could not be saved locally.");
+            setTimelineError(saveError instanceof Error ? saveError.message : "Mastery could not be saved locally.");
           }
           setSubmission({ ...hiddenTests, mastery });
-          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${passedThreshold ? " Loop mastery was updated locally." : " Pass at least 3 hidden tests to unlock the viva."}`);
+          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${passedThreshold ? " Mastery was updated locally." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
           if (passedThreshold) {
-            const viva = prepareVivaForSubmit(submittedSource);
+            const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
             setVivaQuestions(viva.questions);
             setVivaMessage(viva.message);
           }
@@ -380,7 +383,7 @@ export function CodeEditor({ learnerId: initialLearnerId }: { learnerId?: string
       const response = await fetch(isSubmission ? "/api/code/submit" : "/api/code/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ language, sourceCode: submittedSource, ...(isSubmission ? {} : { stdin }) }),
+        body: JSON.stringify({ language, sourceCode: submittedSource, ...(isSubmission ? { missionId: activeMissionId } : { stdin }) }),
         signal: AbortSignal.timeout(20_000),
       });
 
@@ -410,9 +413,9 @@ export function CodeEditor({ learnerId: initialLearnerId }: { learnerId?: string
           return;
         }
         setSubmission(candidate.data);
-        setMessage(`${candidate.data.passed} of ${candidate.data.total} hidden tests passed. Loop mastery was updated.`);
+        setMessage(`${candidate.data.passed} of ${candidate.data.total} hidden tests passed. Mastery was updated.`);
         if (action === "submit" && candidate.data.passed / candidate.data.total >= 0.6) {
-          const viva = prepareVivaForSubmit(submittedSource);
+          const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
           setVivaQuestions(viva.questions);
           setVivaMessage(viva.message);
         }
@@ -493,7 +496,7 @@ export function CodeEditor({ learnerId: initialLearnerId }: { learnerId?: string
         </div>}
         {vivaQuestions.length > 0 && <section aria-labelledby="viva-heading" className="mt-5 border-t border-white/10 pt-4">
           <h3 id="viva-heading" className="text-sm font-bold text-white/90">Now explain your solution</h3>
-          <p className="mt-1 text-[11px] leading-5 text-white/55">Questions are based on the identifiers and loop in your submitted code. Your answers are evaluated locally with a heuristic, not an LLM.</p>
+          <p className="mt-1 text-[11px] leading-5 text-white/55">{vivaQuestions.length === 3 ? "Questions are based on the identifiers and loop in your submitted code. Your answers are evaluated locally with a heuristic, not an LLM." : "Questions are based on what your function returns and collects. These are for reflection — they are not scored."}</p>
           <form onSubmit={(formEvent) => void evaluateViva(formEvent)} className="mt-3 space-y-4">
             {vivaQuestions.map((question, index) => {
               const evaluation = vivaEvaluations.find((item) => item.questionId === question.id);
@@ -512,7 +515,8 @@ export function CodeEditor({ learnerId: initialLearnerId }: { learnerId?: string
                 {evaluation && <p className="mt-2 rounded-lg bg-brand/[.07] px-3 py-2 text-xs leading-5 text-white/75"><strong><AnimatedNumber value={evaluation.score * 100} suffix="%" /> · Heuristic feedback:</strong> {evaluation.feedback}</p>}
               </div>;
             })}
-            {vivaEvaluations.length === 0 && <button type="submit" disabled={pending || vivaQuestions.some((question) => !vivaAnswers[question.id]?.trim())} className="rounded-lg bg-brand px-3 py-2 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Evaluate explanations</button>}
+            {vivaEvaluations.length === 0 && vivaQuestions.length === 3 && <button type="submit" disabled={pending || vivaQuestions.some((question) => !vivaAnswers[question.id]?.trim())} className="rounded-lg bg-brand px-3 py-2 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Evaluate explanations</button>}
+            {vivaQuestions.length === 2 && <p className="text-xs leading-5 text-white/55">Viva scoring is available for “Count it down” for now — for this mission, use these questions to explain your solution to yourself.</p>}
           </form>
           {vivaMessage && <p role="status" aria-live="polite" className="mt-3 text-xs leading-5 text-[#e8bd64]">{vivaMessage}</p>}
           {vivaUnderstandingScore !== null && <p className="mt-2 text-xs font-semibold text-white/75">Understanding score: {Math.round(vivaUnderstandingScore * 100)}% · loops mastery updated</p>}
