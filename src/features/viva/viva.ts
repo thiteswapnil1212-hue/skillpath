@@ -64,6 +64,21 @@ function getQuestionContext(sourceCode: string): VivaQuestionContext | null {
   return { condition, ...returnContext };
 }
 
+function buildGenericQuestions(returnContext: VivaReturnContext): VivaQuestion[] {
+  return [
+    {
+      id: "return-path",
+      prompt: `What does the \`return ${returnContext.returnExpression}\` path return when the function finishes?`,
+      conceptId: "loops",
+    },
+    {
+      id: "accumulator-role",
+      prompt: `What does your \`${returnContext.collectionName}\` collection hold when the function finishes?`,
+      conceptId: "loops",
+    },
+  ];
+}
+
 export function generateVivaQuestions(sourceCode: string): VivaQuestion[] {
   const context = getQuestionContext(sourceCode);
   if (context) {
@@ -94,19 +109,7 @@ export function generateVivaQuestions(sourceCode: string): VivaQuestion[] {
   // 2-question vivas (follow-up, not part of this change).
   const returnContext = getReturnContext(sourceCode);
   if (!returnContext) return [];
-
-  return [
-    {
-      id: "return-path",
-      prompt: `What does the \`return ${returnContext.returnExpression}\` path return when the function finishes?`,
-      conceptId: "loops",
-    },
-    {
-      id: "accumulator-role",
-      prompt: `What does your \`${returnContext.collectionName}\` collection hold when the function finishes?`,
-      conceptId: "loops",
-    },
-  ];
+  return buildGenericQuestions(returnContext);
 }
 
 export function prepareVivaForSubmit(sourceCode: string): { questions: VivaQuestion[]; message: string } {
@@ -121,6 +124,26 @@ export function prepareVivaForSubmit(sourceCode: string): { questions: VivaQuest
   return {
     questions,
     message: "Could not identify the loop, return path, and collection in your code to generate explanation questions.",
+  };
+}
+
+// Generic reflection questions for missions whose viva is not the
+// countDown-specific 3-question set. The questions are the same generic
+// return/collection pair as the no-loop fallback — no per-mission wording.
+// NOTE: /api/viva/evaluate only accepts exactly 3 answers, and the arena
+// only scores 3-question vivas, so these 2 questions are display-only
+// reflection until that route accepts 2-question vivas (parked follow-up).
+export function prepareGenericVivaForSubmit(sourceCode: string): { questions: VivaQuestion[]; message: string } {
+  const returnContext = getReturnContext(sourceCode);
+  if (!returnContext) {
+    return {
+      questions: [],
+      message: "Could not identify the return path and collection in your code to generate explanation questions.",
+    };
+  }
+  return {
+    questions: buildGenericQuestions(returnContext),
+    message: "These questions focus on what your function returns and collects. They are for reflection — viva scoring is available for “Count it down” for now.",
   };
 }
 
