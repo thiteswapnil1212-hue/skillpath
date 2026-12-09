@@ -10,6 +10,7 @@ const assignmentSchema = z.object({
   id: z.string().min(1).optional(), topicId: z.string().uuid().optional(), title: z.string().min(1).max(200), subject: z.string().min(1).max(120), topic: z.string().min(1).max(120),
   instructions: z.string().max(2000).default(""), status: questionStatusSchema.default("draft"), learningStage: learningStageSchema.default("diagnostic"), visualExplanation: visualExplanationSchema.nullable().optional(), questions: generatedQuestionListSchema,
   availableFrom: z.string().datetime().optional(), dueAt: z.string().datetime().optional(),
+  classIds: z.array(z.string().uuid()).max(50).optional(),
 }).strict().superRefine((assignment, context) => {
   if (assignment.status !== "published") return;
   const countValid = assignment.learningStage === "diagnostic"
