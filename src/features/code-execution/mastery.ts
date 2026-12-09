@@ -4,13 +4,24 @@ import type { ConceptMastery } from "@/types/domain";
 
 export const COUNTDOWN_MISSION_CONCEPTS = ["loops"] as const;
 
+/** Concepts each arena mission practices. A submission updates only the
+ * concepts of the mission that was submitted, so progress stays honest
+ * per mission instead of always crediting “loops”. */
+export const MISSION_CONCEPTS: Record<string, readonly string[]> = {
+  "loop-count": COUNTDOWN_MISSION_CONCEPTS,
+  "array-sum": ["array-iteration"],
+  "reverse-string": ["loops"],
+  "max-element": ["array-iteration"],
+};
+
 export function updateMissionMasteryFromSubmission(
   currentMastery: readonly ConceptMastery[],
   answeredCorrectly: boolean,
   now = new Date(),
+  conceptIds: readonly string[] = COUNTDOWN_MISSION_CONCEPTS,
 ): ConceptMastery[] {
   const mastery = new Map(currentMastery.map((item) => [item.conceptId, item]));
-  for (const conceptId of COUNTDOWN_MISSION_CONCEPTS) {
+  for (const conceptId of conceptIds) {
     const current = mastery.get(conceptId) ?? {
       conceptId,
       probability: LEARNING_CONFIG.bkt.initialMastery,
