@@ -1,4 +1,5 @@
 import { listTeacherAssignments, listTeacherLearningRecords } from "@/features/teacher-portal/server-store";
+import { listClassMembers, listTeacherClasses } from "@/features/classes/classes";
 import { LEARNING_CONFIG } from "@/config/learning";
 import { getTeacherSession } from "@/lib/auth/teacher-session";
 import { apiFailure, apiSuccess } from "@/types/api";
@@ -10,14 +11,30 @@ async function authenticatedTeacherId(): Promise<string> {
   return session.id;
 }
 
-export async function GET(): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
   let ownerId: string;
   try { ownerId = await authenticatedTeacherId(); } catch (error) {
     return Response.json(apiFailure("TEACHER_AUTH_REQUIRED", error instanceof Error ? error.message : "Teacher access is required."), { status: 401 });
   }
 
   try {
-    const [records, assignments] = await Promise.all([listTeacherLearningRecords(ownerId), listTeacherAssignments(ownerId)]);
+    // Optional class filter: only the teacher's own classes may be selected,
+    // and the student list is then limited to that class's members. Without
+    // ?classId the route behaves exactly as before (all visible students).
+    const classId = new URL(request.url).searchParams.get("classId") ?? null;
+    const teacherClasses = (await listTeacherClasses()) ?? [];
+    let memberStudentIds: Set<string> | null = null;
+    if (classId) {
+      if (!teacherClasses.some((item) => item.id === classId)) {
+        return Response.json(apiFailure("CLASS_NOT_FOUND", "That class was not found."), { status: 404 });
+      }
+      const members = await listClassMembers(classId);
+      if (members === null) return Response.json(apiFailure("CLASSES_UNAVAILABLE", "Class members could not be loaded."), { status: 503 });
+      memberStudentIds = new Set(members.map((member) => member.studentId));
+    }
+
+    const [allRecords, assignments] = await Promise.all([listTeacherLearningRecords(ownerId), listTeacherAssignments(ownerId)]);
+    const records = memberStudentIds ? allRecords.filter((record) => memberStudentIds.has(record.student.id)) : allRecords;
     const assignmentById = new Map(assignments.map((assignment) => [assignment.id, assignment]));
     const students = records.map(({ student, attempts, events }) => {
       const conceptCounts = new Map<string, number>();
@@ -69,6 +86,8 @@ export async function GET(): Promise<Response> {
     const practiceAttempts = records.flatMap((record) => record.attempts.filter((attempt) => attempt.learningStage === "practice"));
     const average = (items: typeof diagnosticAttempts) => items.length ? Math.round(items.reduce((total, item) => total + item.score / item.total, 0) / items.length * 100) : null;
     return Response.json(apiSuccess({
+      classes: teacherClasses.map((item) => ({ id: item.id, name: item.name, inviteCode: item.inviteCode })),
+      classId,
       students,
       summary: {
         studentCount: students.length,
