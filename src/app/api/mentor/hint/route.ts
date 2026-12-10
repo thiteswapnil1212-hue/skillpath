@@ -1,4 +1,4 @@
-import { buildMentorHint } from "@/features/ai-mentor";
+import { buildMentorHintWithGenerated } from "@/features/ai-mentor";
 import { apiFailure, apiSuccess } from "@/types/api";
 
 export async function POST(request: Request): Promise<Response> {
@@ -20,5 +20,11 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(apiFailure("INVALID_CONCEPT", "Concept id must be a short string."), { status: 400 });
   }
 
-  return Response.json(apiSuccess(buildMentorHint(query as string, conceptId as string | undefined)));
+  // Generation failure of any kind fails closed inside
+  // buildMentorHintWithGenerated: the response still succeeds with the
+  // deterministic heuristic answer and generatedExplanation: null, so this
+  // route never returns 500 for a generation problem. Only the student
+  // question (never submitted source code) reaches the model, and only
+  // through the retrieved concept notes.
+  return Response.json(apiSuccess(await buildMentorHintWithGenerated(query as string, conceptId as string | undefined)));
 }
