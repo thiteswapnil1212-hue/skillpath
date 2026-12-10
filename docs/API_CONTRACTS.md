@@ -42,10 +42,7 @@ Content-Type: application/json
 ```json
 {
   "ok": false,
-  "error": {
-    "code": "EXECUTION_PROVIDER_NOT_CONFIGURED",
-    "message": "No code-execution provider is configured on the server."
-  }
+  "error": { "code": "EXECUTION_PROVIDER_NOT_CONFIGURED", "message": "No code-execution provider is configured on the server." }
 }
 ```
 
@@ -82,7 +79,7 @@ The adapter reads `JDOODLE_CLIENT_ID` and `JDOODLE_CLIENT_SECRET` only on the se
 { "query": "Why does my loop stop early?", "conceptId": "loops" }
 ```
 
-Returns retrieved local notes and a separate deterministic heuristic suggestion. `generatedExplanationAvailable` is false. Requests must contain a non-empty query no longer than 2,000 characters.
+Returns retrieved local notes, a separate deterministic heuristic suggestion, and — when a model is configured — a generated explanation (`generatedExplanation`) grounded in the retrieved notes only, with `generatedExplanationAvailable` true and the source note ids in its `relatedConceptIds`. When no model is configured, or generation fails or fails grounding validation, `generatedExplanation` is null and `generatedExplanationAvailable` is false; the response still succeeds. The model receives only the student question and the retrieved notes; submitted source code is never sent to it. Requests must contain a non-empty query no longer than 2,000 characters.
 
 ## Shared domain types
 
