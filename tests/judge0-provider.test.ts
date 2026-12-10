@@ -48,10 +48,18 @@ describe("Judge0 execution provider", () => {
     await expect(provider.execute(request, { signal: new AbortController().signal })).rejects.toMatchObject({ kind: "misconfigured" } satisfies Partial<CodeExecutionProviderError>);
   });
 
-  it("selects Judge0 when its endpoint is configured", () => {
+  it("selects Judge0 when its endpoint is configured and remote execution is enabled", () => {
+    vi.stubEnv("REMOTE_EXECUTION_ENABLED", "true");
     vi.stubEnv("JUDGE0_API_URL", "https://judge0.test");
     vi.stubEnv("JUDGE0_API_KEY", "test-key");
     vi.stubEnv("JDOODLE_EXECUTION_ENABLED", "false");
     expect(getCodeExecutionProvider()).toMatchObject({ id: "judge0" });
+  });
+
+  it("returns no provider when remote execution is not enabled", () => {
+    vi.stubEnv("REMOTE_EXECUTION_ENABLED", "false");
+    vi.stubEnv("JUDGE0_API_URL", "https://judge0.test");
+    vi.stubEnv("JUDGE0_API_KEY", "test-key");
+    expect(getCodeExecutionProvider()).toBeNull();
   });
 });
