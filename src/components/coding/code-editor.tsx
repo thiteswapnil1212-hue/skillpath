@@ -99,6 +99,28 @@ function hasExecutionOutput(result: CodeExecutionResult) {
   return result.stdout.length > 0 || result.stderr.length > 0;
 }
 
+/**
+ * Best-effort learning-event telemetry for the arena. Posts to the student
+ * events API and swallows every failure: a missing session, an offline
+ * network, or a server error must never break running or submitting code.
+ * Mission/viva events carry the mission in metadata, not an assignment id.
+ */
+async function postLearningEvent(
+  type: "mission_started" | "mission_submitted" | "viva_completed",
+  conceptId: string,
+  metadata: Record<string, string | number | boolean>,
+): Promise<void> {
+  try {
+    await fetch("/api/student/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type, conceptId, metadata }),
+    });
+  } catch {
+    // Telemetry only — ignore.
+  }
+}
+
 export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learnerId?: string; missionId?: string }) {
   const missionDetail = ARENA_MISSION_DETAILS[missionId ?? "loop-count"] ?? ARENA_MISSION_DETAILS["loop-count"];
   const activeMissionId = missionDetail.id;
@@ -126,6 +148,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   const localPythonMastery = useRef<ConceptMastery[]>([]);
   const editorSubscription = useRef<IDisposable | null>(null);
   const recordEventRef = useRef<(kind: SessionEvent["kind"], payload?: SessionEvent["payload"]) => void>(() => {});
+  const missionStartedRef = useRef("");
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -227,6 +250,14 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     document.addEventListener("visibilitychange", recordVisibility);
     return () => document.removeEventListener("visibilitychange", recordVisibility);
   }, [recordEvent, timelineLoaded]);
+
+  // Record the mission start once per mission: the ref guard survives
+  // StrictMode remounts and only re-fires when the mission itself changes.
+  useEffect(() => {
+    if (missionStartedRef.current === activeMissionId) return;
+    missionStartedRef.current = activeMissionId;
+    void postLearningEvent("mission_started", (MISSION_CONCEPTS[activeMissionId] ?? ["loops"])[0], { missionId: activeMissionId });
+  }, [activeMissionId]);
 
   function startNewAttempt() {
     const nextSessionId = crypto.randomUUID();
@@ -463,6 +494,10 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
       localPythonMastery.current = update.mastery;
       setVivaEvaluations(evaluations);
       setVivaUnderstandingScore(update.understandingScore);
+      void postLearningEvent("viva_completed", (MISSION_CONCEPTS[activeMissionId] ?? ["loops"])[0], {
+        missionId: activeMissionId,
+        understandingScore: Math.round(update.understandingScore * 100) / 100,
+      });
       setVivaMessage(update.masteryCounted
         ? "Heuristic evaluation complete. Your loops mastery was updated and this attempt was counted."
         : "Heuristic evaluation complete. This mission's viva attempt was already counted, so mastery was not updated again.");
