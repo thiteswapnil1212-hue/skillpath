@@ -30,7 +30,7 @@ export async function GET(request: Request): Promise<Response> {
       }
       const members = await listClassMembers(classId);
       if (members === null) return Response.json(apiFailure("CLASSES_UNAVAILABLE", "Class members could not be loaded."), { status: 503 });
-      memberStudentIds = new Set(members.map((member) => member.studentId));
+      memberStudentIds = new Set(members.map((member) => member.learnerId));
     }
 
     const [allRecords, assignments] = await Promise.all([listTeacherLearningRecords(ownerId), listTeacherAssignments(ownerId)]);
