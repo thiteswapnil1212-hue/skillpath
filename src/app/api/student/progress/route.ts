@@ -3,6 +3,7 @@ import { getLearnerMastery } from "@/features/assessments/mastery-store";
 import { listLearnerAttempts, listPublishedAssignments } from "@/features/teacher-portal/server-store";
 import { listDemoStudentEvents } from "@/features/student-portal/events";
 import { getStudentSession } from "@/lib/auth/student-session";
+import { calculateStreakDays } from "@/features/teacher-analytics/summary";
 import { LEARNING_CONFIG } from "@/config/learning";
 import { apiFailure, apiSuccess } from "@/types/api";
 import { persistenceErrorDetails } from "@/lib/persistence";
@@ -74,6 +75,38 @@ export async function GET(): Promise<Response> {
     ].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)).slice(0, 12);
     const nextTopic = topics.find((topic) => !topic.completed);
 
+    // Streak from real activity days (events + attempts); mastery timeline from
+    // the mastery_snapshots table (signed-in learners) or a single today point
+    // for demo learners, whose snapshots live only in this browser.
+    const activeDates = [...new Set([...events.map((event) => event.occurredAt.slice(0, 10)), ...attempts.map((attempt) => attempt.submittedAt.slice(0, 10))])];
+    const streakDays = calculateStreakDays(activeDates);
+    let masteryTimeline: { date: string; mastery: Record<string, number> }[] = [];
+    if (session.mode === "demo") {
+      masteryTimeline = mastery.length ? [{ date: new Date().toISOString().slice(0, 10), mastery: Object.fromEntries(mastery.map((item) => [item.conceptId, item.probability])) }] : [];
+    } else {
+      try {
+        const supabase = await createSupabaseServerClient();
+        if (supabase) {
+          const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+          const { data: snapshots, error: snapshotError } = await supabase.from("mastery_snapshots").select("concept_id, probability, recorded_at").eq("learner_id", session.id).gte("recorded_at", since).order("recorded_at", { ascending: true }).limit(1000);
+          if (!snapshotError && snapshots) {
+            const byDay = new Map<string, Record<string, number>>();
+            for (const snapshot of snapshots) {
+              const day = String(snapshot.recorded_at).slice(0, 10);
+              const dayMastery = byDay.get(day) ?? {};
+              dayMastery[String(snapshot.concept_id)] = Number(snapshot.probability);
+              byDay.set(day, dayMastery);
+            }
+            masteryTimeline = [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, dayMastery]) => ({ date, mastery: dayMastery }));
+          }
+        }
+      } catch {
+        // The timeline is best-effort: a missing mastery_snapshots table (the
+        // Phase 2 migration is not applied yet) must not break progress.
+        masteryTimeline = [];
+      }
+    }
+
     return Response.json(apiSuccess({
       profile: { id: session.id, email: session.email, mode: session.mode, lastActivityAt },
       summary: {
@@ -86,9 +119,11 @@ export async function GET(): Promise<Response> {
       },
       topics,
       mastery,
+      masteryTimeline,
+      streakDays,
       weakConcepts: topics.flatMap((topic) => topic.weakConcepts.map((concept) => ({ ...concept, topicId: topic.topicId, topic: topic.topic, subject: topic.subject }))).sort((left, right) => right.incorrectResponses - left.incorrectResponses),
       recentActivity: activity,
-      recommendedNext: nextTopic ? { topicId: nextTopic.topicId, topic: nextTopic.topic, subject: nextTopic.subject, stage: nextTopic.diagnosticAttempts === 0 ? "diagnostic" : "practice" } : null,
+      recommendedNext: nextTopic ? { topicId: nextTopic.topicId, topic: nextTopic.topic, subject: nextTopic.topic, stage: nextTopic.diagnosticAttempts === 0 ? "diagnostic" : "practice" } : null,
     }));
   } catch (error) {
     const failure = persistenceErrorDetails(error, "STUDENT_PROGRESS_READ_FAILED", error instanceof Error ? error.message : "Student progress could not be loaded.");
