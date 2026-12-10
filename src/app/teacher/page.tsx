@@ -3,6 +3,7 @@ import { Sparkles } from "lucide-react";
 import { PageIntro, PageLayout } from "@/components/layout/page-layout";
 import { SectionCard } from "@/components/ui/section-card";
 import { AssignmentStudio } from "@/components/teacher/assignment-studio";
+import { ClassManager } from "@/components/teacher/class-manager";
 import { TeacherAnalytics } from "@/components/teacher/teacher-analytics";
 import { StudentSessionActions } from "@/components/student/student-session-actions";
 import { IntegrityReviewQueue } from "@/components/teacher/integrity-review-queue";
@@ -36,6 +37,7 @@ export default async function TeacherPage() {
       </SectionCard>
 
       <AssignmentStudio />
+      <ClassManager />
       <IntegrityReviewQueue />
       <section id="student-progress" className="scroll-mt-6 space-y-3">
         <div>
