@@ -2,6 +2,8 @@ import { runCountDownHiddenTests } from "@/features/code-execution";
 import { isArenaMissionId, runMissionHiddenTests } from "@/features/code-execution/mission-tests";
 import { MISSION_CONCEPTS, updateMissionMasteryFromSubmission } from "@/features/code-execution/mastery";
 import { getOrCreateLearnerId, getLearnerMastery, saveLearnerMastery } from "@/features/assessments/mastery-store";
+import { recordStudentLearningEvent } from "@/features/student-portal/events";
+import { getStudentSession } from "@/lib/auth/student-session";
 import { apiFailure, apiSuccess } from "@/types/api";
 import type { ConceptMastery } from "@/types/domain";
 import { readBoundedJson } from "@/features/code-execution/handler";
@@ -73,6 +75,21 @@ export async function POST(request: Request): Promise<Response> {
     console.error("Could not save mastery for code submission.", error);
     const failure = persistenceErrorDetails(error, "MASTERY_PERSISTENCE_FAILED", "Hidden tests ran, but mastery could not be saved.");
     return Response.json(apiFailure(failure.code, failure.message), { status: failure.status });
+  }
+
+  // Best-effort telemetry: record the submission as a learning event when a
+  // student session exists, so streaks and timelines include arena work.
+  // The recorder never throws; a failure here must not change the response.
+  try {
+    const session = await getStudentSession();
+    if (session) {
+      await recordStudentLearningEvent(session.id, "mission_submitted", {
+        conceptId: (MISSION_CONCEPTS[missionId] ?? ["loops"])[0],
+        metadata: { missionId, passed: result.passed, total: result.total },
+      });
+    }
+  } catch (error) {
+    console.error("Mission submission event could not be recorded.", error);
   }
 
   return Response.json(apiSuccess({ ...result, mastery }));
