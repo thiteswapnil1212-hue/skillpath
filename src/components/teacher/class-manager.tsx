@@ -6,7 +6,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import type { ApiResponse } from "@/types/api";
 
 type TeacherClass = { id: string; name: string; inviteCode: string; createdAt: string };
-type ClassMember = { classId: string; studentId: string; studentEmail: string | null; joinedAt: string };
+type ClassMember = { classId: string; learnerId: string; learnerEmail: string | null; joinedAt: string };
 
 export function ClassManager() {
   const [classes, setClasses] = useState<TeacherClass[]>([]);
@@ -116,7 +116,7 @@ export function ClassManager() {
                   <button type="button" aria-expanded={expanded} onClick={() => void toggleMembers(item.id)} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-brand hover:border-brand">{expanded ? "Hide members" : "Members"}</button>
                 </div>
               </div>
-              {expanded && (membersLoading && !members[item.id] ? <p className="mt-3 text-xs text-muted">Loading members…</p> : classMembers.length === 0 ? <p className="mt-3 text-xs text-muted">No students have joined with this invite code yet.</p> : <ul className="mt-3 space-y-1">{classMembers.map((member) => <li key={member.studentId} className="text-xs text-white/75">{member.studentEmail ?? member.studentId} <span className="text-white/40">· joined {new Date(member.joinedAt).toLocaleDateString()}</span></li>)}</ul>)}
+              {expanded && (membersLoading && !members[item.id] ? <p className="mt-3 text-xs text-muted">Loading members…</p> : classMembers.length === 0 ? <p className="mt-3 text-xs text-muted">No students have joined with this invite code yet.</p> : <ul className="mt-3 space-y-1">{classMembers.map((member) => <li key={member.learnerId} className="text-xs text-white/75">{member.learnerEmail ?? member.learnerId} <span className="text-white/40">· joined {new Date(member.joinedAt).toLocaleDateString()}</span></li>)}</ul>)}
             </div>;
           })}
         </div>
