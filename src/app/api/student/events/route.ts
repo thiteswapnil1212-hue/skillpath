@@ -7,12 +7,22 @@ import { apiFailure, apiSuccess } from "@/types/api";
 import { persistenceErrorDetails } from "@/lib/persistence";
 
 const eventSchema = z.object({
-  assignmentId: z.string().min(1),
-  topicId: z.string().uuid(),
-  type: z.enum(["topic_opened", "diagnostic_completed", "explanation_viewed", "concept_revisited", "practice_completed", "topic_completed"]),
+  assignmentId: z.string().min(1).optional(),
+  topicId: z.string().uuid().optional(),
+  type: z.enum(["topic_opened", "diagnostic_completed", "explanation_viewed", "concept_revisited", "practice_completed", "topic_completed", "mission_started", "mission_submitted", "viva_completed"]),
   conceptId: z.string().max(120).optional(),
   metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
-}).strict();
+}).strict().superRefine((event, context) => {
+  if (event.type.startsWith("mission_") || event.type === "viva_completed") {
+    if (typeof event.metadata?.missionId !== "string" || event.metadata.missionId.length === 0) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ["metadata", "missionId"], message: "Mission and viva events need metadata.missionId." });
+    }
+    return;
+  }
+  if (!event.assignmentId || !event.topicId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["assignmentId"], message: "Assignment events need assignmentId and topicId." });
+  }
+});
 
 export async function POST(request: Request): Promise<Response> {
   const session = await getStudentSession();
@@ -26,11 +36,17 @@ export async function POST(request: Request): Promise<Response> {
   if (!parsed.success) return Response.json(apiFailure("INVALID_EVENT", "The learning activity was not valid."), { status: 400 });
 
   try {
-    const assignments = await listPublishedAssignments(session.mode === "demo");
-    const assignment = assignments.find((item) => item.id === parsed.data.assignmentId && item.topicId === parsed.data.topicId);
-    if (!assignment) return Response.json(apiFailure("TOPIC_UNAVAILABLE", "This published topic is no longer available."), { status: 404 });
+    // Mission and viva events are not tied to a published assignment, so they
+    // skip the availability check below; assignment events still need one.
+    const isMissionEvent = parsed.data.type.startsWith("mission_") || parsed.data.type === "viva_completed";
+    let assignment: { id: string; topicId: string } | undefined;
+    if (!isMissionEvent) {
+      const assignments = await listPublishedAssignments(session.mode === "demo");
+      assignment = assignments.find((item) => item.id === parsed.data.assignmentId && item.topicId === parsed.data.topicId);
+      if (!assignment) return Response.json(apiFailure("TOPIC_UNAVAILABLE", "This published topic is no longer available."), { status: 404 });
+    }
 
-    const event = { learnerId: session.id, assignmentId: assignment.id, topicId: assignment.topicId, type: parsed.data.type, conceptId: parsed.data.conceptId, metadata: parsed.data.metadata };
+    const event = { learnerId: session.id, assignmentId: assignment?.id ?? parsed.data.assignmentId, topicId: assignment?.topicId ?? parsed.data.topicId, type: parsed.data.type, conceptId: parsed.data.conceptId, metadata: parsed.data.metadata };
     if (session.mode === "demo") {
       const stored = await saveDemoStudentEvent(event);
       return Response.json(apiSuccess({ id: stored.id, occurredAt: stored.occurredAt }));
@@ -39,7 +55,7 @@ export async function POST(request: Request): Promise<Response> {
     const supabase = await createSupabaseServerClient();
     if (!supabase) return Response.json(apiFailure("STORAGE_UNAVAILABLE", "Learning activity storage is unavailable."), { status: 503 });
     const { data, error } = await supabase.from("student_learning_events").insert({
-      id: crypto.randomUUID(), learner_id: session.id, quiz_set_id: assignment.id, topic_id: assignment.topicId,
+      id: crypto.randomUUID(), learner_id: session.id, quiz_set_id: assignment?.id ?? parsed.data.assignmentId ?? null, topic_id: assignment?.topicId ?? parsed.data.topicId ?? null,
       event_type: parsed.data.type, concept_id: parsed.data.conceptId ?? null, metadata: parsed.data.metadata ?? {},
     }).select("id, occurred_at").single();
     if (error) throw new Error(`Could not save learning event: ${error.message}`);
