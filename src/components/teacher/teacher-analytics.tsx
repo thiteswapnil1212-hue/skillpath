@@ -6,6 +6,8 @@ import { SectionCard } from "@/components/ui/section-card";
 import type { ApiResponse } from "@/types/api";
 
 type TeacherAnalyticsData = {
+  classes: Array<{ id: string; name: string; inviteCode: string }>;
+  classId: string | null;
   students: Array<{
     student: { id: string; email: string; createdAt: string; lastActivityAt: string };
     attemptCount: number;
@@ -28,6 +30,7 @@ type TeacherAnalyticsData = {
 
 export function TeacherAnalytics() {
   const [data, setData] = useState<TeacherAnalyticsData | null>(null);
+  const [classId, setClassId] = useState("");
   const [expandedStudent, setExpandedStudent] = useState<string | null>(null);
   const [error, setError] = useState("");
 
@@ -35,7 +38,7 @@ export function TeacherAnalytics() {
     let active = true;
     const load = async () => {
       try {
-        const response = await fetch("/api/teacher/analytics", { cache: "no-store" });
+        const response = await fetch(classId ? `/api/teacher/analytics?classId=${encodeURIComponent(classId)}` : "/api/teacher/analytics", { cache: "no-store" });
         const payload = await response.json() as ApiResponse<TeacherAnalyticsData>;
         if (!response.ok || !payload.ok) throw new Error(payload.ok ? "Teacher analytics could not be loaded." : payload.error.message);
         if (active) setData(payload.data);
@@ -45,7 +48,7 @@ export function TeacherAnalytics() {
     };
     void load();
     return () => { active = false; };
-  }, []);
+  }, [classId]);
 
   if (error) return <p role="alert" className="border border-[#7a3535] bg-[#241719] px-4 py-3 text-sm text-[#ffb3aa]">{error}</p>;
   if (!data) return <p role="status" className="border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-sm text-muted">Loading saved student activity…</p>;
@@ -60,7 +63,7 @@ export function TeacherAnalytics() {
   return <div className="space-y-5">
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{stats.map(({ label, value, detail, icon: Icon }) => <SectionCard key={label} className="p-4"><div className="flex items-center justify-between"><p className="text-xs font-semibold text-muted">{label}</p><Icon size={16} className="text-brand" /></div><p className="mt-3 text-2xl font-extrabold text-ink">{value}</p><p className="mt-1 text-[11px] text-muted">{detail}</p></SectionCard>)}</div>
     <SectionCard>
-      <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-ink">Student progress</h2><p className="mt-1 text-xs text-muted">Attempts and weak concepts from your published topics.</p></div><p className="text-xs text-muted">Follow-up average: {data.summary.practiceAverage === null ? "—" : `${data.summary.practiceAverage}%`}</p></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-ink">Student progress</h2><p className="mt-1 text-xs text-muted">Attempts and weak concepts from your published topics.</p></div>{data.classes.length > 0 && <label className="flex items-center gap-2 text-xs text-muted">Class<select value={classId} onChange={(event) => { setClassId(event.target.value); setExpandedStudent(null); }} className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1.5 text-xs font-semibold text-ink"><option value="">All classes</option>{data.classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}<p className="text-xs text-muted">Follow-up average: {data.summary.practiceAverage === null ? "—" : `${data.summary.practiceAverage}%`}</p></div>
       {data.students.length === 0 ? <p className="mt-5 border-t border-[var(--line)] pt-4 text-sm text-muted">No student attempts have been recorded for your topics yet.</p> : <div className="mt-4 divide-y divide-[var(--line)]">{data.students.map((item) => {
         const expanded = expandedStudent === item.student.id;
         return <article key={item.student.id} className="py-4 first:pt-2">
