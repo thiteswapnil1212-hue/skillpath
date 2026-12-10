@@ -28,9 +28,13 @@ type StudentProgress = {
   weakConcepts: Array<{ conceptId: string; incorrectResponses: number; topic: string; subject: string }>;
   recentActivity: Array<{ id: string; type: string; assignmentId: string; learningStage?: string; score?: number; total?: number; occurredAt: string }>;
   recommendedNext: { topicId: string; topic: string; subject: string; stage: string } | null;
+  masteryTimeline?: Array<{ date: string; mastery: Record<string, number> }>;
+  streakDays?: number;
 };
 
 type Phase = "overview" | "diagnostic" | "explanation" | "practice" | "complete";
+
+type StudentClass = { id: string; name: string; inviteCode: string; createdAt: string };
 
 async function readApi<T>(response: Response): Promise<T> {
   const payload = await response.json() as ApiResponse<T>;
@@ -49,11 +53,36 @@ export function LearningPortal() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [myClasses, setMyClasses] = useState<StudentClass[]>([]);
+  const [inviteCode, setInviteCode] = useState("");
+  const [classMessage, setClassMessage] = useState("");
+  const [joining, setJoining] = useState(false);
   const idempotencyKey = useRef<string | null>(null);
 
   async function refreshProgress() {
     const data = await readApi<StudentProgress>(await fetch("/api/student/progress", { cache: "no-store" }));
     setProgress(data);
+  }
+
+  async function joinClass(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!inviteCode.trim() || joining) return;
+    setJoining(true);
+    setClassMessage("");
+    try {
+      const joined = await readApi<{ class: StudentClass }>(await fetch("/api/student/classes/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inviteCode: inviteCode.trim() }),
+      }));
+      setMyClasses((current) => [joined.class, ...current.filter((item) => item.id !== joined.class.id)]);
+      setInviteCode("");
+      setClassMessage(`Joined "${joined.class.name}". Your teacher's class assignments will appear in your topics.`);
+    } catch (joinError) {
+      setClassMessage(joinError instanceof Error ? joinError.message : "The class could not be joined.");
+    } finally {
+      setJoining(false);
+    }
   }
 
   useEffect(() => {
@@ -83,6 +112,15 @@ export function LearningPortal() {
       }
     };
     void load();
+    const loadClasses = async () => {
+      try {
+        const classData = await readApi<{ classes: StudentClass[] }>(await fetch("/api/student/classes", { cache: "no-store" }));
+        if (active) setMyClasses(classData.classes);
+      } catch {
+        // Demo mode or Supabase not configured — classes stay hidden.
+      }
+    };
+    void loadClasses();
     const refreshOnFocus = () => void refreshPublishedAssignments();
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void refreshPublishedAssignments();
@@ -198,11 +236,12 @@ export function LearningPortal() {
   }
 
   return <div className="space-y-5">
-    {progress && <div className="grid gap-3 sm:grid-cols-3">
+    {progress && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {[
         { label: "Published topics", value: progress.summary.availableTopics },
         { label: "Topics completed", value: `${progress.summary.completedTopics}/${progress.summary.availableTopics}` },
         { label: "Assessment average", value: progress.summary.practiceAverage === null ? "Not measured" : `${progress.summary.practiceAverage}%` },
+        { label: "Day streak", value: progress.streakDays === undefined ? "—" : `${progress.streakDays} day${progress.streakDays === 1 ? "" : "s"}` },
       ].map((item) => <SectionCard key={item.label} className="p-4 sm:p-5"><p className="text-xs font-semibold text-muted">{item.label}</p><p className="mt-3 text-2xl font-extrabold text-ink">{item.value}</p><p className="mt-1 text-[11px] text-muted">Calculated from saved activity</p></SectionCard>)}
     </div>}
 
@@ -249,6 +288,29 @@ export function LearningPortal() {
 
     {activeTopic?.visualExplanation && <VisualExplanationSection guides={[{ id: activeTopic.topicId, title: activeTopic.assignments[0]?.title ?? activeTopic.assignments[0]?.topic ?? "Topic", visualExplanation: activeTopic.visualExplanation as VisualExplanation }]} />}
     {error && <p role="alert" className="text-sm text-[#ffb3aa]">{error}</p>}
+
+    {progress && !activeTopicId && <div className="grid gap-5 lg:grid-cols-2">
+      <SectionCard>
+        <h2 className="text-lg font-bold text-ink">My classes</h2>
+        <p className="mt-1 text-xs text-muted">Join a class with the invite code from your teacher.</p>
+        <form onSubmit={(event) => void joinClass(event)} className="mt-4 flex flex-wrap gap-2">
+          <label className="sr-only" htmlFor="invite-code">Invite code</label>
+          <input id="invite-code" value={inviteCode} onChange={(event) => setInviteCode(event.target.value.toUpperCase())} maxLength={16} placeholder="e.g. K7Q2-M9XD" className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[#0b0d0f] px-3 py-2.5 font-mono text-sm text-ink outline-none focus:border-brand" />
+          <button type="submit" disabled={joining || !inviteCode.trim()} className="rounded-lg bg-brand px-4 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Join class</button>
+        </form>
+        {classMessage && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{classMessage}</p>}
+        {myClasses.length === 0 ? <p className="mt-4 text-sm text-muted">You have not joined a class yet.</p> : <ul className="mt-4 space-y-2">{myClasses.map((item) => <li key={item.id} className="flex justify-between gap-3 border-t border-[var(--line)] pt-2 text-xs"><span className="text-ink">{item.name}</span><span className="font-mono text-muted">{item.inviteCode}</span></li>)}</ul>}
+      </SectionCard>
+      <SectionCard>
+        <h2 className="text-lg font-bold text-ink">Mastery timeline</h2>
+        <p className="mt-1 text-xs text-muted">Average mastery per day over the last 30 days.</p>
+        {!progress.masteryTimeline || progress.masteryTimeline.length === 0 ? <p className="mt-4 text-sm text-muted">No mastery history yet — complete a mission or an assessment to start your timeline.</p> : <div className="mt-4 space-y-2">{progress.masteryTimeline.slice(-7).map((day) => {
+          const values = Object.values(day.mastery);
+          const average = values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length * 100) : 0;
+          return <p key={day.date} className="flex justify-between gap-3 border-t border-[var(--line)] pt-2 text-xs"><span className="text-ink">{new Date(`${day.date}T00:00:00`).toLocaleDateString()}</span><span className="text-muted">{average}% average mastery</span></p>;
+        })}</div>}
+      </SectionCard>
+    </div>}
 
     {progress && <div className="grid gap-5 lg:grid-cols-2">
       <SectionCard><h2 className="text-lg font-bold text-ink">Concepts to revisit</h2><p className="mt-1 text-xs text-muted">Based on incorrect answers from saved attempts.</p>{progress.weakConcepts.length === 0 ? <p className="mt-4 text-sm text-muted">No weak concepts recorded yet.</p> : <div className="mt-4 space-y-2">{progress.weakConcepts.slice(0, 6).map((item) => <p key={`${item.subject}-${item.topic}-${item.conceptId}`} className="flex justify-between gap-3 border-t border-[var(--line)] pt-2 text-xs"><span className="text-ink">{item.conceptId}</span><span className="text-muted">{item.topic} · {item.incorrectResponses} missed</span></p>)}</div>}</SectionCard>
