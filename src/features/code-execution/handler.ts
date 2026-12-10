@@ -1,15 +1,34 @@
 import type { ApiFailure } from "@/types/api";
 import { apiFailure, apiSuccess } from "@/types/api";
-import { isCodeExecutionResult } from "@/types/domain";
+import { isCodeExecutionResult, type CodeExecutionRequest } from "@/types/domain";
 import type { CodeExecutionProvider } from "./contracts";
 import { executeCode, DEFAULT_PROVIDER_TIMEOUT_MS } from "./orchestrator";
 import { validateCodeExecutionRequest } from "./validation";
+import { checkRemoteExecutionQuota } from "@/lib/execution/quota";
 
 export const MAX_EXECUTION_REQUEST_BYTES = 32 * 1024;
 
 export type JsonBodyResult =
   | { ok: true; data: unknown }
   | { ok: false; status: 400 | 413 | 415; error: ApiFailure };
+
+export interface CodeExecutionUsageDetail {
+  outcome: string;
+  durationMs: number;
+  language: CodeExecutionRequest["language"];
+}
+
+/**
+ * Per-request gate for remote execution. The route rejects anonymous and
+ * demo sessions before the handler runs; the gate then enforces the daily
+ * quota and reports the outcome for the usage log. The handler stays
+ * usable without a gate (existing tests call it that way).
+ */
+export interface CodeExecutionGate {
+  userId: string;
+  kind: "run" | "submit";
+  onUsage?: (detail: CodeExecutionUsageDetail) => void;
+}
 
 export async function readBoundedJson(request: Request): Promise<JsonBodyResult> {
   const mediaType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
@@ -67,6 +86,7 @@ export async function handleCodeExecutionRequest(
   request: Request,
   provider?: CodeExecutionProvider | null,
   timeoutMs = DEFAULT_PROVIDER_TIMEOUT_MS,
+  gate?: CodeExecutionGate,
 ): Promise<Response> {
   const parsed = await readBoundedJson(request);
   if (!parsed.ok) return Response.json(parsed.error, { status: parsed.status });
@@ -76,7 +96,29 @@ export async function handleCodeExecutionRequest(
     return Response.json(apiFailure(validation.code, validation.message), { status: validation.status });
   }
 
+  // The quota is only consulted once the request is valid and a provider is
+  // configured: malformed requests and unconfigured deployments never burn
+  // quota.
+  if (gate && provider) {
+    const quota = checkRemoteExecutionQuota(gate.userId);
+    if (!quota.allowed) {
+      return Response.json(apiFailure("REMOTE_EXECUTION_QUOTA_EXCEEDED", `You have used your ${quota.limit} remote runs for today. Remote runs reset tomorrow; Python and JavaScript still run locally in your browser.`), { status: 429 });
+    }
+  }
+
+  const startedAt = Date.now();
   const outcome = await executeCode(validation.data, provider, timeoutMs);
+  if (gate?.onUsage) {
+    try {
+      gate.onUsage({
+        outcome: outcome.kind === "result" ? outcome.result.status : outcome.kind,
+        durationMs: Date.now() - startedAt,
+        language: validation.data.language,
+      });
+    } catch {
+      // Usage recording must never change the execution response.
+    }
+  }
   switch (outcome.kind) {
     case "result":
       if (!isCodeExecutionResult(outcome.result)) {
