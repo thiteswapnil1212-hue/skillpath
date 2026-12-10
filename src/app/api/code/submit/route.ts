@@ -9,6 +9,8 @@ import type { ConceptMastery } from "@/types/domain";
 import { readBoundedJson } from "@/features/code-execution/handler";
 import { validateCodeExecutionRequest } from "@/features/code-execution/validation";
 import { getCodeExecutionProvider } from "@/lib/execution/provider";
+import { checkRemoteExecutionQuota } from "@/lib/execution/quota";
+import { recordRemoteExecutionUsage } from "@/lib/execution/usage";
 import { persistenceErrorDetails } from "@/lib/persistence";
 
 function executionFailure(kind: string): Response {
@@ -29,6 +31,14 @@ function executionFailure(kind: string): Response {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  // Hidden-test submissions run submitted code on the billable remote
+  // provider, so they are login-only like ad-hoc runs. Anonymous and demo
+  // sessions never reach the provider.
+  const session = await getStudentSession();
+  if (!session || session.mode !== "authenticated") {
+    return Response.json(apiFailure("REMOTE_EXECUTION_LOGIN_REQUIRED", "Remote code execution needs a signed-in account. Sign in to submit TypeScript solutions; Python and JavaScript hidden tests still run locally in your browser."), { status: 401 });
+  }
+
   const parsed = await readBoundedJson(request);
   if (!parsed.ok) return Response.json(parsed.error, { status: parsed.status });
 
@@ -46,9 +56,35 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(apiFailure(validation.code, validation.message), { status: validation.status });
   }
 
+  const provider = getCodeExecutionProvider();
+  // The quota is only consulted once the request is valid and a provider is
+  // configured: malformed requests and unconfigured deployments never burn
+  // quota.
+  if (provider) {
+    const quota = checkRemoteExecutionQuota(session.id);
+    if (!quota.allowed) {
+      return Response.json(apiFailure("REMOTE_EXECUTION_QUOTA_EXCEEDED", `You have used your ${quota.limit} remote runs for today. Remote runs reset tomorrow; Python and JavaScript still run locally in your browser.`), { status: 429 });
+    }
+  }
+
+  const startedAt = Date.now();
   const execution = missionId === "loop-count"
-    ? await runCountDownHiddenTests(validation.data, getCodeExecutionProvider())
-    : await runMissionHiddenTests(validation.data, missionId, getCodeExecutionProvider());
+    ? await runCountDownHiddenTests(validation.data, provider)
+    : await runMissionHiddenTests(validation.data, missionId, provider);
+  const durationMs = Date.now() - startedAt;
+  // Cost visibility: every remote submission is recorded (never the source
+  // code). Recording is best-effort and never changes the response.
+  void recordRemoteExecutionUsage({
+    occurredAt: new Date().toISOString(),
+    userId: session.id,
+    provider: provider?.id ?? "none",
+    language: validation.data.language,
+    kind: "submit",
+    outcome: execution.kind === "hidden-tests"
+      ? `hidden-tests:${execution.result.passed}/${execution.result.total}`
+      : execution.kind,
+    durationMs,
+  });
   if (execution.kind !== "hidden-tests") return executionFailure(execution.kind);
 
   const { result } = execution;
