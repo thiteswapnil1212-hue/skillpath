@@ -2,6 +2,15 @@
 
 export type JavaScriptStatus = "idle" | "running";
 
+/** Defensive cap for worker output: the worker caps itself, but a cached
+ * older worker could still return an unbounded string. */
+export const MAX_JAVASCRIPT_OUTPUT_CHARS = 64 * 1024;
+
+export function truncateJavaScriptOutput(output: string): string {
+  if (output.length <= MAX_JAVASCRIPT_OUTPUT_CHARS) return output;
+  return output.slice(0, MAX_JAVASCRIPT_OUTPUT_CHARS) + "\n[Output truncated at 64 KiB.]";
+}
+
 type WorkerResponse = { id: number; ok: boolean; output?: string; error?: string };
 type PendingRun = {
   resolve: (result: { output: string } | { error: string }) => void;
@@ -35,7 +44,7 @@ function handleWorkerMessage(event: MessageEvent<WorkerResponse>) {
   clearTimeout(pending.timer);
   disposeWorker();
   pending.resolve(message.ok
-    ? { output: typeof message.output === "string" ? message.output : "" }
+    ? { output: truncateJavaScriptOutput(typeof message.output === "string" ? message.output : "") }
     : { error: message.error || "The JavaScript program failed." });
 }
 
@@ -67,7 +76,7 @@ export function runJavaScript(code: string, timeoutMs = 12_000): Promise<{ outpu
     const id = nextRequestId++;
     const timer = setTimeout(() => {
       if (!pendingRuns.has(id)) return;
-      disposeWorker("The JavaScript program exceeded the 12-second execution limit.");
+      disposeWorker(`The JavaScript program exceeded the ${Math.round(timeoutMs / 1000)}-second execution limit.`);
     }, timeoutMs);
     pendingRuns.set(id, { resolve, timer });
     try {
