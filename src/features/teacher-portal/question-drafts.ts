@@ -29,6 +29,7 @@ export type TeacherAssignment = {
   questions: DraftQuestion[];
   status: AssignmentStatus;
   learningStage: LearningStage;
+  classIds?: string[];
   createdAt: string;
   publishedAt?: string;
   sourceFiles?: string[];
