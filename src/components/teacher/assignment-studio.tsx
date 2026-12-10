@@ -29,6 +29,8 @@ export function AssignmentStudio() {
   const [content, setContent] = useState("");
   const [questions, setQuestions] = useState<DraftQuestion[]>([]);
   const [visualExplanation, setVisualExplanation] = useState<VisualExplanation | null>(null);
+  const [classes, setClasses] = useState<Array<{ id: string; name: string; inviteCode: string }>>([]);
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [direction, setDirection] = useState("");
   const [personalizationDifficulty, setPersonalizationDifficulty] = useState<QuestionDifficulty>("intermediate");
@@ -69,12 +71,22 @@ export function AssignmentStudio() {
         const response = await fetch("/api/teacher/assignments", { cache: "no-store" });
         const payload = await response.json() as ApiResponse<TeacherQuizSet[]>;
         if (!response.ok || !payload.ok) throw new Error("server unavailable");
-        setAssignments(payload.data.map((assignment) => ({ id: assignment.id, topicId: assignment.topicId, title: assignment.title, subject: assignment.subject, topic: assignment.topic, content: assignment.instructions, questions: assignment.questions.map(toDraft), status: assignment.status === "published" ? "published" : "draft", learningStage: assignment.learningStage, createdAt: assignment.createdAt, publishedAt: assignment.publishedAt, visualExplanation: assignment.visualExplanation })));
+        setAssignments(payload.data.map((assignment) => ({ id: assignment.id, topicId: assignment.topicId, title: assignment.title, subject: assignment.subject, topic: assignment.topic, content: assignment.instructions, questions: assignment.questions.map(toDraft), status: assignment.status === "published" ? "published" : "draft", learningStage: assignment.learningStage, createdAt: assignment.createdAt, publishedAt: assignment.publishedAt, visualExplanation: assignment.visualExplanation, classIds: assignment.classIds ?? [] })));
       } catch {
         setAssignments([]);
         setMessage("Saved assignments are unavailable right now. You can still prepare a draft and try again.");
       }
     };
+    const loadClasses = async () => {
+      try {
+        const response = await fetch("/api/teacher/classes", { cache: "no-store" });
+        const payload = await response.json() as ApiResponse<{ classes: Array<{ id: string; name: string; inviteCode: string }> }>;
+        if (response.ok && payload.ok) setClasses(payload.data.classes);
+      } catch {
+        // No classes (demo mode or Supabase not configured) — the picker stays hidden.
+      }
+    };
+    void loadClasses();
     const initialRefresh = window.setTimeout(() => void refresh(), 0);
     window.addEventListener("storage", refresh);
     return () => {
@@ -247,6 +259,7 @@ export function AssignmentStudio() {
       visualExplanation: visualGuide,
       status,
       learningStage,
+      classIds: selectedClassIds,
       createdAt: existing?.createdAt ?? new Date().toISOString(),
       ...(selectedFiles.length > 0 ? { sourceFiles: selectedFiles.map((file) => file.webkitRelativePath || file.name) } : {}),
       ...(status === "published" ? { publishedAt: new Date().toISOString() } : {}),
@@ -260,7 +273,7 @@ export function AssignmentStudio() {
       generationStatus: question.generationStatus ?? "needs-review", reviewStatus: question.reviewStatus ?? "draft",
     }));
     try {
-      const response = await fetch("/api/teacher/assignments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: assignment.id, topicId: assignment.topicId, title: assignment.title, subject: assignment.subject, topic: assignment.topic, instructions: assignment.content, learningStage, status, visualExplanation: visualGuide, questions: payloadQuestions }) });
+      const response = await fetch("/api/teacher/assignments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: assignment.id, topicId: assignment.topicId, title: assignment.title, subject: assignment.subject, topic: assignment.topic, instructions: assignment.content, learningStage, status, classIds: assignment.classIds ?? [], visualExplanation: visualGuide, questions: payloadQuestions }) });
       const payload = await response.json() as ApiResponse<TeacherQuizSet>;
       if (!response.ok || !payload.ok) throw new Error(payload.ok ? "Assignment could not be saved." : payload.error.message);
       setAssignmentId(payload.data.id);
@@ -284,6 +297,7 @@ export function AssignmentStudio() {
     setContent(assignment.content);
     setQuestions(assignment.questions);
     setVisualExplanation(assignment.visualExplanation ?? null);
+    setSelectedClassIds(assignment.classIds ?? []);
     setMessage("Draft loaded for editing.");
   }
 
@@ -293,6 +307,7 @@ export function AssignmentStudio() {
     setTitle("");
     setQuestions([]);
     setVisualExplanation(null);
+    setSelectedClassIds([]);
     setLearningStage("practice");
     setMessage("Create follow-up questions for this same topic. The topic ID is retained.");
   }
@@ -458,6 +473,13 @@ export function AssignmentStudio() {
                 <label className="text-xs font-semibold text-white/75 sm:col-span-2">Topic
                   <input value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="e.g. Relational model" className="mt-2 w-full border border-[var(--line)] bg-[#0b0d0f] px-3 py-3 text-sm text-ink outline-none focus:border-brand" />
                 </label>
+                {classes.length > 0 && <fieldset className="sm:col-span-2">
+                  <legend className="text-xs font-semibold text-white/75">Publish to classes <span className="font-normal text-white/40">(leave all unchecked to publish to every student)</span></legend>
+                  <div className="mt-2 flex flex-wrap gap-2">{classes.map((item) => {
+                    const checked = selectedClassIds.includes(item.id);
+                    return <label key={item.id} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${checked ? "border-brand bg-brand/[.08] text-ink" : "border-[var(--line)] text-white/70"}`}><input type="checkbox" checked={checked} onChange={() => setSelectedClassIds((current) => checked ? current.filter((id) => id !== item.id) : [...current, item.id])} className="accent-[#e8bd64]" />{item.name}</label>;
+                  })}</div>
+                </fieldset>}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
