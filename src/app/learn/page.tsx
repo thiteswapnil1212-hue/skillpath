@@ -8,7 +8,7 @@ import { SplitReveal } from "@/components/ui/text-animation";
 import { ConceptMap } from "@/components/learning/concept-map";
 import { VisualExplanationSection } from "@/components/learning/visual-explanation";
 import { CONCEPT_GRAPH, selectNextMission } from "@/features/adaptive-learning";
-import { LEARNING_MISSIONS } from "@/data/learning";
+import { LEARNING_MISSIONS, ARENA_MISSION_DETAILS } from "@/data/learning";
 import { LEARNING_CONFIG } from "@/config/learning";
 import { getCurrentLearnerId, getLearnerMastery } from "@/features/assessments/mastery-store";
 import { listPublishedAssignments } from "@/features/teacher-portal/server-store";
@@ -64,7 +64,7 @@ export default async function LearningPage() {
             <SplitReveal as="h2" className="relative mt-4 text-2xl font-semibold tracking-[-.04em]" delay={0.08}>{nextMission.title}</SplitReveal>
             <p className="relative mt-3 text-sm leading-6 text-white/55">{nextMission.description}</p>
             <div className="relative mt-5 flex flex-wrap gap-2"><Badge tone="gold"><Clock3 size={12} className="mr-1.5" /> {nextMission.estimatedMinutes} min</Badge><Badge tone="gray">{nextMission.difficulty}</Badge></div>
-            <MagneticButton className="relative mt-7"><Link href="/arena" className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark">Continue mission <ArrowRight size={15} /></Link></MagneticButton>
+            <MagneticButton className="relative mt-7"><Link href={nextMission.id in ARENA_MISSION_DETAILS ? `/arena?mission=${nextMission.id}` : "/arena"} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark">Continue mission <ArrowRight size={15} /></Link></MagneticButton>
           </section> : <section className="rounded-2xl border border-white/10 bg-white/[.025] p-6">
             <p className="eyebrow text-brand">Your next step</p>
             <h2 className="mt-4 text-2xl font-semibold tracking-[-.04em] text-white">Start with a check-in.</h2>
