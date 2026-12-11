@@ -42,6 +42,30 @@ const factorialPassingCases = [
   { caseId: "fact-negative", passed: true },
 ];
 
+const countVowelsPassingCases = [
+  { caseId: "vowels-hello", passed: true },
+  { caseId: "vowels-upper", passed: true },
+  { caseId: "vowels-empty", passed: true },
+  { caseId: "vowels-rhythm", passed: true },
+  { caseId: "vowels-education", passed: true },
+];
+
+const secondLargestPassingCases = [
+  { caseId: "second-314", passed: true },
+  { caseId: "second-dup-max", passed: true },
+  { caseId: "second-single", passed: true },
+  { caseId: "second-same", passed: true },
+  { caseId: "second-negative", passed: true },
+];
+
+const sortArrayPassingCases = [
+  { caseId: "sort-312", passed: true },
+  { caseId: "sort-empty", passed: true },
+  { caseId: "sort-single", passed: true },
+  { caseId: "sort-negative", passed: true },
+  { caseId: "sort-numeric", passed: true },
+];
+
 
 function providerWithOutput(output: string): CodeExecutionProvider {
   return {
@@ -212,6 +236,108 @@ describe("factorial hidden tests", () => {
   });
 });
 
+describe("count-vowels hidden tests", () => {
+  it.each([
+    ["typescript", "function countVowels(text: string): number { return 0; }"],
+    ["javascript", "function countVowels(text) { return 0; }"],
+    ["python", "def count_vowels(text):\n    return 0"],
+  ] as const)("builds a hidden-test execution harness for %s", async (language, sourceCode) => {
+    const provider = providerWithOutput(`${marker}${JSON.stringify(countVowelsPassingCases)}\n`);
+    const request: CodeExecutionRequest = { language, sourceCode };
+    const result = await runMissionHiddenTests(request, "count-vowels", provider);
+
+    expect(result).toEqual({
+      kind: "hidden-tests",
+      result: { cases: countVowelsPassingCases, passed: 5, total: 5, verdict: "passed" },
+    });
+    const executedRequest = vi.mocked(provider.execute).mock.calls[0][0];
+    expect(executedRequest.sourceCode).toContain(sourceCode);
+    expect(executedRequest.sourceCode).toContain("vowels-rhythm");
+    expect(executedRequest.sourceCode).toContain(language === "python" ? "count_vowels(" : "countVowels(");
+  });
+
+  it("embeds the function name and result marker in the harness for each language", () => {
+    expect(buildMissionHarness("count-vowels", "typescript")).toContain("countVowels");
+    expect(buildMissionHarness("count-vowels", "typescript")).toContain(marker);
+    expect(buildMissionHarness("count-vowels", "javascript")).toContain("countVowels");
+    expect(buildMissionHarness("count-vowels", "python")).toContain("count_vowels");
+    expect(buildMissionHarness("count-vowels", "python")).toContain(marker);
+  });
+
+  it("counts failures for count-vowels cases", () => {
+    const failingOutput = `${marker}${JSON.stringify(countVowelsPassingCases.map((item, index) => ({ ...item, passed: index < 3 })))}\n`;
+    expect(parseMissionTestOutput(failingOutput, "count-vowels")).toMatchObject({ passed: 3, total: 5, verdict: "failed" });
+  });
+});
+
+describe("second-largest hidden tests", () => {
+  it.each([
+    ["typescript", "function secondLargest(values: number[]): number | null { return null; }"],
+    ["javascript", "function secondLargest(values) { return null; }"],
+    ["python", "def second_largest(values):\n    return None"],
+  ] as const)("builds a hidden-test execution harness for %s", async (language, sourceCode) => {
+    const provider = providerWithOutput(`${marker}${JSON.stringify(secondLargestPassingCases)}\n`);
+    const request: CodeExecutionRequest = { language, sourceCode };
+    const result = await runMissionHiddenTests(request, "second-largest", provider);
+
+    expect(result).toEqual({
+      kind: "hidden-tests",
+      result: { cases: secondLargestPassingCases, passed: 5, total: 5, verdict: "passed" },
+    });
+    const executedRequest = vi.mocked(provider.execute).mock.calls[0][0];
+    expect(executedRequest.sourceCode).toContain(sourceCode);
+    expect(executedRequest.sourceCode).toContain("second-dup-max");
+    expect(executedRequest.sourceCode).toContain(language === "python" ? "second_largest(" : "secondLargest(");
+  });
+
+  it("embeds the function name and result marker in the harness for each language", () => {
+    expect(buildMissionHarness("second-largest", "typescript")).toContain("secondLargest");
+    expect(buildMissionHarness("second-largest", "typescript")).toContain(marker);
+    expect(buildMissionHarness("second-largest", "javascript")).toContain("secondLargest");
+    expect(buildMissionHarness("second-largest", "python")).toContain("second_largest");
+    expect(buildMissionHarness("second-largest", "python")).toContain(marker);
+  });
+
+  it("counts failures for second-largest cases", () => {
+    const failingOutput = `${marker}${JSON.stringify(secondLargestPassingCases.map((item, index) => ({ ...item, passed: index < 2 })))}\n`;
+    expect(parseMissionTestOutput(failingOutput, "second-largest")).toMatchObject({ passed: 2, total: 5, verdict: "failed" });
+  });
+});
+
+describe("sort-array hidden tests", () => {
+  it.each([
+    ["typescript", "function sortArray(values: number[]): number[] { return []; }"],
+    ["javascript", "function sortArray(values) { return []; }"],
+    ["python", "def sort_array(values):\n    return []"],
+  ] as const)("builds a hidden-test execution harness for %s", async (language, sourceCode) => {
+    const provider = providerWithOutput(`${marker}${JSON.stringify(sortArrayPassingCases)}\n`);
+    const request: CodeExecutionRequest = { language, sourceCode };
+    const result = await runMissionHiddenTests(request, "sort-array", provider);
+
+    expect(result).toEqual({
+      kind: "hidden-tests",
+      result: { cases: sortArrayPassingCases, passed: 5, total: 5, verdict: "passed" },
+    });
+    const executedRequest = vi.mocked(provider.execute).mock.calls[0][0];
+    expect(executedRequest.sourceCode).toContain(sourceCode);
+    expect(executedRequest.sourceCode).toContain("sort-numeric");
+    expect(executedRequest.sourceCode).toContain(language === "python" ? "sort_array(" : "sortArray(");
+  });
+
+  it("embeds the function name and result marker in the harness for each language", () => {
+    expect(buildMissionHarness("sort-array", "typescript")).toContain("sortArray");
+    expect(buildMissionHarness("sort-array", "typescript")).toContain(marker);
+    expect(buildMissionHarness("sort-array", "javascript")).toContain("sortArray");
+    expect(buildMissionHarness("sort-array", "python")).toContain("sort_array");
+    expect(buildMissionHarness("sort-array", "python")).toContain(marker);
+  });
+
+  it("counts failures for sort-array cases", () => {
+    const failingOutput = `${marker}${JSON.stringify(sortArrayPassingCases.map((item, index) => ({ ...item, passed: index < 4 })))}\n`;
+    expect(parseMissionTestOutput(failingOutput, "sort-array")).toMatchObject({ passed: 4, total: 5, verdict: "failed" });
+  });
+});
+
 describe("mission test registry", () => {
   it("returns hidden tests for known missions and null for unknown ones", () => {
     expect(getMissionHiddenTests("array-sum")?.id).toBe("array-sum");
@@ -223,11 +349,21 @@ describe("mission test registry", () => {
     expect(getMissionHiddenTests("fizzbuzz")?.functionName.python).toBe("fizz_buzz");
     expect(getMissionHiddenTests("factorial")?.cases).toHaveLength(5);
     expect(getMissionHiddenTests("factorial")?.cases[4]).toEqual({ caseId: "fact-negative", args: [-3], expected: -1 });
+    expect(getMissionHiddenTests("count-vowels")?.cases).toHaveLength(5);
+    expect(getMissionHiddenTests("count-vowels")?.functionName.python).toBe("count_vowels");
+    expect(getMissionHiddenTests("count-vowels")?.cases[3]).toEqual({ caseId: "vowels-rhythm", args: ["rhythm"], expected: 0 });
+    expect(getMissionHiddenTests("second-largest")?.cases).toHaveLength(5);
+    expect(getMissionHiddenTests("second-largest")?.functionName.python).toBe("second_largest");
+    expect(getMissionHiddenTests("second-largest")?.cases[1]).toEqual({ caseId: "second-dup-max", args: [[5, 5, 4]], expected: 4 });
+    expect(getMissionHiddenTests("second-largest")?.cases[2]).toEqual({ caseId: "second-single", args: [[7]], expected: null });
+    expect(getMissionHiddenTests("sort-array")?.cases).toHaveLength(5);
+    expect(getMissionHiddenTests("sort-array")?.functionName.python).toBe("sort_array");
+    expect(getMissionHiddenTests("sort-array")?.cases[4]).toEqual({ caseId: "sort-numeric", args: [[2, 10, 1]], expected: [1, 2, 10] });
     expect(getMissionHiddenTests("loop-count")).toBeNull();
     expect(getMissionHiddenTests("no-such-mission")).toBeNull();
   });
 
-  it("recognises only the seven arena mission ids", () => {
+  it("recognises only the ten arena mission ids", () => {
     expect(isArenaMissionId("loop-count")).toBe(true);
     expect(isArenaMissionId("array-sum")).toBe(true);
     expect(isArenaMissionId("reverse-string")).toBe(true);
@@ -235,6 +371,9 @@ describe("mission test registry", () => {
     expect(isArenaMissionId("palindrome-check")).toBe(true);
     expect(isArenaMissionId("fizzbuzz")).toBe(true);
     expect(isArenaMissionId("factorial")).toBe(true);
+    expect(isArenaMissionId("count-vowels")).toBe(true);
+    expect(isArenaMissionId("second-largest")).toBe(true);
+    expect(isArenaMissionId("sort-array")).toBe(true);
     expect(isArenaMissionId("store-a-score")).toBe(false);
     expect(isArenaMissionId(42)).toBe(false);
     expect(isArenaMissionId(undefined)).toBe(false);
