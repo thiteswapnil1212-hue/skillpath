@@ -221,6 +221,71 @@ describe("generic reflection viva", () => {
     expect(viva.questions[1].prompt).toContain("`largest`");
   });
 
+
+  it("asks return and collection questions for a JavaScript palindrome-check loop", () => {
+    const jsPalindrome = `function isPalindrome(text) {
+  let cleaned = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i].toLowerCase();
+    if ((ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9")) {
+      cleaned += ch;
+    }
+  }
+  let reversed = "";
+  for (let i = cleaned.length - 1; i >= 0; i--) {
+    reversed += cleaned[i];
+  }
+  return cleaned === reversed;
+}`;
+    const viva = prepareGenericVivaForSubmit(jsPalindrome);
+
+    expect(viva.questions).toHaveLength(2);
+    expect(viva.questions[0].prompt).toContain("`return cleaned === reversed`");
+    expect(viva.questions[1].prompt).toContain("`cleaned`");
+    expect(viva.message).toContain("for reflection");
+  });
+
+  it("asks return and collection questions for a TypeScript fizzbuzz loop", () => {
+    const tsFizzBuzz = `function fizzBuzz(n: number): string[] {
+  const result: string[] = [];
+  for (let i = 1; i <= n; i++) {
+    if (i % 15 === 0) {
+      result.push("FizzBuzz");
+    } else if (i % 3 === 0) {
+      result.push("Fizz");
+    } else if (i % 5 === 0) {
+      result.push("Buzz");
+    } else {
+      result.push(String(i));
+    }
+  }
+  return result;
+}`;
+    const viva = prepareGenericVivaForSubmit(tsFizzBuzz);
+
+    expect(viva.questions).toHaveLength(2);
+    expect(viva.questions[0].prompt).toContain("`return result`");
+    expect(viva.questions[1].prompt).toContain("`result`");
+    expect(viva.message).toContain("for reflection");
+  });
+
+  it("asks return and collection questions for a Python factorial loop", () => {
+    const pythonFactorial = `def factorial(n):
+    result = 1
+    if n < 0:
+        result = -1
+    else:
+        for i in range(2, n + 1):
+            result *= i
+    return result`;
+    const viva = prepareGenericVivaForSubmit(pythonFactorial);
+
+    expect(viva.questions).toHaveLength(2);
+    expect(viva.questions[0].prompt).toContain("`return result`");
+    expect(viva.questions[1].prompt).toContain("`result`");
+    expect(viva.message).toContain("for reflection");
+  });
+
   it("returns no questions when no return path can be identified", () => {
     const viva = prepareGenericVivaForSubmit("x = 1");
 
