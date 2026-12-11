@@ -29,6 +29,28 @@ export interface ArenaMissionDetail {
 }
 
 /**
+ * Display titles for concept ids. Matches the titles learners already see
+ * on the concept map (CONCEPT_GRAPH). Unknown ids (e.g. teacher-entered
+ * topic tags) fall back to a humanised form instead of the raw id.
+ */
+export const CONCEPT_TITLES: Record<string, string> = {
+  variables: "Variables & values",
+  conditionals: "Conditionals",
+  loops: "Loops",
+  arrays: "Arrays",
+  functions: "Functions",
+  "array-iteration": "Array iteration",
+};
+
+export function conceptTitle(conceptId: string): string {
+  const known = CONCEPT_TITLES[conceptId];
+  if (known) return known;
+  return conceptId
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+/**
  * Arena-only details (challenge text, examples, starter code) for the
  * missions the coding arena can actually run with hidden tests. Missions
  * without an entry here do not appear in the arena picker.
