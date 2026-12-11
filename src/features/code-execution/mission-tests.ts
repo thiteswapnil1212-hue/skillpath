@@ -74,9 +74,42 @@ export const MISSION_HIDDEN_TESTS: Record<string, MissionHiddenTests> = {
       { caseId: "max-zeros", args: [[0, 0]], expected: 0 },
     ],
   },
+  "palindrome-check": {
+    id: "palindrome-check",
+    functionName: { typescript: "isPalindrome", javascript: "isPalindrome", python: "is_palindrome" },
+    cases: [
+      { caseId: "pal-racecar", args: ["Racecar"], expected: true },
+      { caseId: "pal-panama", args: ["A man, a plan, a canal: Panama"], expected: true },
+      { caseId: "pal-hello", args: ["hello"], expected: false },
+      { caseId: "pal-empty", args: [""], expected: true },
+      { caseId: "pal-nixon", args: ["No 'x' in Nixon"], expected: true },
+    ],
+  },
+  "fizzbuzz": {
+    id: "fizzbuzz",
+    functionName: { typescript: "fizzBuzz", javascript: "fizzBuzz", python: "fizz_buzz" },
+    cases: [
+      { caseId: "fizz-5", args: [5], expected: ["1", "2", "Fizz", "4", "Buzz"] },
+      { caseId: "fizz-15", args: [15], expected: ["1", "2", "Fizz", "4", "Buzz", "Fizz", "7", "8", "Fizz", "Buzz", "11", "Fizz", "13", "14", "FizzBuzz"] },
+      { caseId: "fizz-1", args: [1], expected: ["1"] },
+      { caseId: "fizz-3", args: [3], expected: ["1", "2", "Fizz"] },
+      { caseId: "fizz-0", args: [0], expected: [] },
+    ],
+  },
+  "factorial": {
+    id: "factorial",
+    functionName: { typescript: "factorial", javascript: "factorial", python: "factorial" },
+    cases: [
+      { caseId: "fact-0", args: [0], expected: 1 },
+      { caseId: "fact-1", args: [1], expected: 1 },
+      { caseId: "fact-5", args: [5], expected: 120 },
+      { caseId: "fact-10", args: [10], expected: 3628800 },
+      { caseId: "fact-negative", args: [-3], expected: -1 },
+    ],
+  },
 };
 
-export const ARENA_MISSION_IDS = ["loop-count", "array-sum", "reverse-string", "max-element"] as const;
+export const ARENA_MISSION_IDS = ["loop-count", "array-sum", "reverse-string", "max-element", "palindrome-check", "fizzbuzz", "factorial"] as const;
 export type ArenaMissionId = (typeof ARENA_MISSION_IDS)[number];
 
 export function isArenaMissionId(value: unknown): value is ArenaMissionId {
