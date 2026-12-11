@@ -15,6 +15,9 @@ export const MISSION_CONCEPTS: Record<string, readonly string[]> = {
   "palindrome-check": ["loops"],
   "fizzbuzz": ["loops", "conditionals"],
   "factorial": ["loops"],
+  "count-vowels": ["loops"],
+  "second-largest": ["array-iteration"],
+  "sort-array": ["array-iteration"],
 };
 
 export function updateMissionMasteryFromSubmission(
