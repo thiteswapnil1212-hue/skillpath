@@ -107,9 +107,42 @@ export const MISSION_HIDDEN_TESTS: Record<string, MissionHiddenTests> = {
       { caseId: "fact-negative", args: [-3], expected: -1 },
     ],
   },
+  "count-vowels": {
+    id: "count-vowels",
+    functionName: { typescript: "countVowels", javascript: "countVowels", python: "count_vowels" },
+    cases: [
+      { caseId: "vowels-hello", args: ["hello"], expected: 2 },
+      { caseId: "vowels-upper", args: ["AEIOU"], expected: 5 },
+      { caseId: "vowels-empty", args: [""], expected: 0 },
+      { caseId: "vowels-rhythm", args: ["rhythm"], expected: 0 },
+      { caseId: "vowels-education", args: ["Education"], expected: 5 },
+    ],
+  },
+  "second-largest": {
+    id: "second-largest",
+    functionName: { typescript: "secondLargest", javascript: "secondLargest", python: "second_largest" },
+    cases: [
+      { caseId: "second-314", args: [[3, 1, 4]], expected: 3 },
+      { caseId: "second-dup-max", args: [[5, 5, 4]], expected: 4 },
+      { caseId: "second-single", args: [[7]], expected: null },
+      { caseId: "second-same", args: [[2, 2]], expected: null },
+      { caseId: "second-negative", args: [[-5, -2, -9]], expected: -5 },
+    ],
+  },
+  "sort-array": {
+    id: "sort-array",
+    functionName: { typescript: "sortArray", javascript: "sortArray", python: "sort_array" },
+    cases: [
+      { caseId: "sort-312", args: [[3, 1, 2]], expected: [1, 2, 3] },
+      { caseId: "sort-empty", args: [[]], expected: [] },
+      { caseId: "sort-single", args: [[5]], expected: [5] },
+      { caseId: "sort-negative", args: [[-3, 0, -1]], expected: [-3, -1, 0] },
+      { caseId: "sort-numeric", args: [[2, 10, 1]], expected: [1, 2, 10] },
+    ],
+  },
 };
 
-export const ARENA_MISSION_IDS = ["loop-count", "array-sum", "reverse-string", "max-element", "palindrome-check", "fizzbuzz", "factorial"] as const;
+export const ARENA_MISSION_IDS = ["loop-count", "array-sum", "reverse-string", "max-element", "palindrome-check", "fizzbuzz", "factorial", "count-vowels", "second-largest", "sort-array"] as const;
 export type ArenaMissionId = (typeof ARENA_MISSION_IDS)[number];
 
 export function isArenaMissionId(value: unknown): value is ArenaMissionId {
