@@ -8,7 +8,7 @@ import type { IDisposable } from "monaco-editor";
 import { Check, Play, Send, Settings2 } from "lucide-react";
 import type { ApiResponse } from "@/types/api";
 import { isCodeExecutionResult, type CodeExecutionRequest, type CodeExecutionResult, type ConceptMastery, type SessionEvent, type VivaEvaluation, type VivaQuestion } from "@/types/domain";
-import { ARENA_MISSION_DETAILS } from "@/data/learning";
+import { ARENA_MISSION_DETAILS, conceptTitle } from "@/data/learning";
 import { buildCountDownHarness, parseCountDownTestOutput, type CountDownTestResult } from "@/features/code-execution/count-down-tests";
 import { buildMissionHarness, parseMissionTestOutput } from "@/features/code-execution/mission-tests";
 import { MISSION_CONCEPTS, updateMissionMasteryFromSubmission } from "@/features/code-execution/mastery";
@@ -203,7 +203,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     if (!timelineLoaded || !sessionId) return;
     queueMicrotask(() => {
       try {
-        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ sessionId, events: timeline }));
+        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ sessionId, ...(learnerId ? { learnerId } : {}), events: timeline }));
         const currentSession = { sessionId, events: timeline };
         const history = readStoredArenaSessions().filter((session) => session.sessionId !== sessionId);
         localStorage.setItem(SESSION_HISTORY_STORAGE_KEY, JSON.stringify([currentSession, ...history].slice(0, 25)));
@@ -212,7 +212,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         setTimelineError("Could not save the session timeline in this browser.");
       }
     });
-  }, [sessionId, timeline, timelineLoaded]);
+  }, [learnerId, sessionId, timeline, timelineLoaded]);
 
   const recordEvent = useCallback((kind: SessionEvent["kind"], payload?: SessionEvent["payload"]) => {
     if (!sessionId) return;
@@ -544,7 +544,10 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         {vivaQuestions.length > 0 && <section aria-labelledby="viva-heading" className="mt-5 border-t border-white/10 pt-4">
           <h3 id="viva-heading" className="text-sm font-bold text-white/90">Now explain your solution</h3>
           <p className="mt-1 text-[11px] leading-5 text-white/55">{vivaQuestions.length === 3 ? "Questions are based on the identifiers and loop in your submitted code. Your answers are evaluated locally with a heuristic, not an LLM." : "Questions are based on what your function returns and collects. These are for reflection — they are not scored."}</p>
-          <form onSubmit={(formEvent) => void evaluateViva(formEvent)} className="mt-3 space-y-4">
+          {vivaQuestions.length === 2 ? <div className="mt-3 space-y-3">
+            {vivaQuestions.map((question, index) => <div key={question.id} className="rounded-xl border-l-2 border-brand bg-white/[.025] p-3"><p className="text-xs font-semibold leading-5 text-white/85">{index + 1}. {question.prompt}</p></div>)}
+            <p className="text-xs leading-5 text-white/55">Viva scoring is available for “Count it down” for now — for this mission, use these questions to explain your solution to yourself.</p>
+          </div> : <form onSubmit={(formEvent) => void evaluateViva(formEvent)} className="mt-3 space-y-4">
             {vivaQuestions.map((question, index) => {
               const evaluation = vivaEvaluations.find((item) => item.questionId === question.id);
               return <div key={question.id} className="rounded-xl border-l-2 border-brand bg-white/[.025] p-3">
@@ -563,10 +566,9 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
               </div>;
             })}
             {vivaEvaluations.length === 0 && vivaQuestions.length === 3 && <button type="submit" disabled={pending || vivaQuestions.some((question) => !vivaAnswers[question.id]?.trim())} className="rounded-lg bg-brand px-3 py-2 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Evaluate explanations</button>}
-            {vivaQuestions.length === 2 && <p className="text-xs leading-5 text-white/55">Viva scoring is available for “Count it down” for now — for this mission, use these questions to explain your solution to yourself.</p>}
-          </form>
+          </form>}
           {vivaMessage && <p role="status" aria-live="polite" className="mt-3 text-xs leading-5 text-[#e8bd64]">{vivaMessage}</p>}
-          {vivaUnderstandingScore !== null && <p className="mt-2 text-xs font-semibold text-white/75">Understanding score: {Math.round(vivaUnderstandingScore * 100)}% · loops mastery updated</p>}
+          {vivaUnderstandingScore !== null && <p className="mt-2 text-xs font-semibold text-white/75">Understanding score: {Math.round(vivaUnderstandingScore * 100)}% · {conceptTitle((MISSION_CONCEPTS[activeMissionId] ?? ["loops"])[0])} mastery updated</p>}
         </section>}
         {vivaQuestions.length === 0 && vivaMessage && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{vivaMessage}</p>}
         {execution?.output !== undefined && (execution.output.length > 0
