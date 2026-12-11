@@ -43,7 +43,7 @@ pre, code { font-family: var(--font-mono); }
 @layer components {
   .surface { border: 1px solid var(--line); background: var(--panel); }
   .surface-card { border: 1px solid var(--line); background: linear-gradient(145deg, rgba(31, 36, 41, .82), rgba(24, 29, 34, .96)); }
-  .eyebrow { @apply text-[10px] font-bold uppercase tracking-[.2em] text-white/40; }
+  .eyebrow { @apply text-[10px] font-bold uppercase tracking-[.2em] text-white/60; }
 }
 
 .noise-overlay { position: relative; isolation: isolate; }
