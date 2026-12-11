@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, BookOpenCheck, CheckCircle2, Clock3, RotateCcw, 
 import { SectionCard } from "@/components/ui/section-card";
 import { VisualExplanationSection } from "@/components/learning/visual-explanation";
 import { LEARNING_CONFIG } from "@/config/learning";
+import { conceptTitle } from "@/data/learning";
 import type { GeneratedQuestion, TeacherQuizSet, VisualExplanation } from "@/features/teacher-portal/contracts";
 import type { LearningEventType } from "@/features/student-portal/events";
 import type { ApiResponse } from "@/types/api";
@@ -56,6 +57,7 @@ export function LearningPortal() {
   const [myClasses, setMyClasses] = useState<StudentClass[]>([]);
   const [inviteCode, setInviteCode] = useState("");
   const [classMessage, setClassMessage] = useState("");
+  const [classError, setClassError] = useState("");
   const [joining, setJoining] = useState(false);
   const idempotencyKey = useRef<string | null>(null);
 
@@ -69,6 +71,7 @@ export function LearningPortal() {
     if (!inviteCode.trim() || joining) return;
     setJoining(true);
     setClassMessage("");
+    setClassError("");
     try {
       const joined = await readApi<{ class: StudentClass }>(await fetch("/api/student/classes/join", {
         method: "POST",
@@ -79,7 +82,7 @@ export function LearningPortal() {
       setInviteCode("");
       setClassMessage(`Joined "${joined.class.name}". Your teacher's class assignments will appear in your topics.`);
     } catch (joinError) {
-      setClassMessage(joinError instanceof Error ? joinError.message : "The class could not be joined.");
+      setClassError(joinError instanceof Error ? joinError.message : "The class could not be joined.");
     } finally {
       setJoining(false);
     }
@@ -240,10 +243,11 @@ export function LearningPortal() {
       {[
         { label: "Published topics", value: progress.summary.availableTopics },
         { label: "Topics completed", value: `${progress.summary.completedTopics}/${progress.summary.availableTopics}` },
-        { label: "Assessment average", value: progress.summary.practiceAverage === null ? "Not measured" : `${progress.summary.practiceAverage}%` },
+        { label: "Practice average", value: progress.summary.practiceAverage === null ? "Not measured" : `${progress.summary.practiceAverage}%` },
         { label: "Day streak", value: progress.streakDays === undefined ? "—" : `${progress.streakDays} day${progress.streakDays === 1 ? "" : "s"}` },
       ].map((item) => <SectionCard key={item.label} className="p-4 sm:p-5"><p className="text-xs font-semibold text-muted">{item.label}</p><p className="mt-3 text-2xl font-extrabold text-ink">{item.value}</p><p className="mt-1 text-[11px] text-muted">Calculated from saved activity</p></SectionCard>)}
     </div>}
+    {!activeTopic && error && <p role="alert" className="text-sm text-[#ffb3aa]">{error}</p>}
 
     {!activeTopicId && <SectionCard>
       <div className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center bg-brand-soft text-brand"><BookOpenCheck size={18} /></span><div><h2 className="text-lg font-bold text-ink">Published topics</h2><p className="mt-1 text-xs leading-5 text-muted">Choose a teacher-published topic to begin its diagnostic.</p></div></div>
@@ -251,7 +255,7 @@ export function LearningPortal() {
         : topics.length === 0 ? <p className="mt-5 border-t border-[var(--line)] pt-4 text-sm text-muted">No topics are published yet. Your teacher’s topics will appear here.</p>
           : <div className="mt-4 divide-y divide-[var(--line)]">{topics.map((topic) => {
             const summary = progress?.topics.find((item) => item.topicId === topic.topicId);
-            return <article key={topic.topicId} className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-2"><div><p className="text-[10px] font-bold uppercase tracking-[.12em] text-brand">{topic.assignments[0]?.subject}</p><h3 className="mt-1 text-sm font-bold text-ink">{topic.assignments.find((assignment) => assignment.learningStage === "diagnostic")?.topic ?? topic.assignments[0]?.topic}</h3><p className="mt-1 text-xs text-muted">{topic.diagnostic?.questions.length ?? 0} diagnostic questions · {topic.practice.reduce((total, assignment) => total + assignment.questions.length, 0)} practice questions</p>{summary?.weakConcepts[0] && <p className="mt-1 text-xs text-amber-300">Revisit: {summary.weakConcepts.map((item) => item.conceptId).join(", ")}</p>}</div><div className="flex items-center gap-3"><span className="text-xs text-muted">{summary?.completed ? "Complete" : summary?.started ? "In progress" : "Not started"}</span><button type="button" onClick={() => openTopic(topic.topicId)} className="inline-flex items-center gap-2 border border-[var(--line)] px-3 py-2 text-xs font-semibold text-ink hover:border-brand">Open topic <ArrowRight size={14} /></button></div></article>;
+            return <article key={topic.topicId} className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-2"><div><p className="text-[10px] font-bold uppercase tracking-[.12em] text-brand">{topic.assignments[0]?.subject}</p><h3 className="mt-1 text-sm font-bold text-ink">{topic.assignments.find((assignment) => assignment.learningStage === "diagnostic")?.topic ?? topic.assignments[0]?.topic}</h3><p className="mt-1 text-xs text-muted">{topic.diagnostic?.questions.length ?? 0} diagnostic questions · {topic.practice.reduce((total, assignment) => total + assignment.questions.length, 0)} practice questions</p>{summary?.weakConcepts[0] && <p className="mt-1 text-xs text-amber-300">Revisit: {summary.weakConcepts.map((item) => conceptTitle(item.conceptId)).join(", ")}</p>}</div><div className="flex items-center gap-3"><span className="text-xs text-muted">{summary?.completed ? "Complete" : summary?.started ? "In progress" : "Not started"}</span><button type="button" onClick={() => openTopic(topic.topicId)} className="inline-flex items-center gap-2 border border-[var(--line)] px-3 py-2 text-xs font-semibold text-ink hover:border-brand">Open topic <ArrowRight size={14} /></button></div></article>;
           })}</div>}
     </SectionCard>}
 
@@ -284,10 +288,10 @@ export function LearningPortal() {
       </div>}
 
       {phase === "complete" && result && <div className="mt-5 space-y-3"><p className="inline-flex items-center gap-2 text-sm font-bold text-emerald-300"><CheckCircle2 size={17} /> Topic mastery threshold reached</p><p className="text-sm text-muted">Your latest practice score was {result.score}/{result.total}. Progress is saved.</p><button type="button" onClick={() => { setActiveTopicId(null); setActiveAssignmentId(null); setPhase("overview"); setResult(null); void refreshProgress(); }} className="inline-flex items-center gap-2 bg-brand px-4 py-3 text-sm font-bold text-[#171411] hover:bg-brand-dark">Return to topics <ArrowRight size={15} /></button></div>}
+      {activeTopic && error && <p role="alert" className="mt-5 border-t border-[var(--line)] pt-4 text-sm text-[#ffb3aa]">{error}</p>}
     </SectionCard>}
 
     {activeTopic?.visualExplanation && <VisualExplanationSection guides={[{ id: activeTopic.topicId, title: activeTopic.assignments[0]?.title ?? activeTopic.assignments[0]?.topic ?? "Topic", visualExplanation: activeTopic.visualExplanation as VisualExplanation }]} />}
-    {error && <p role="alert" className="text-sm text-[#ffb3aa]">{error}</p>}
 
     {progress && !activeTopicId && <div className="grid gap-5 lg:grid-cols-2">
       <SectionCard>
@@ -299,12 +303,13 @@ export function LearningPortal() {
           <button type="submit" disabled={joining || !inviteCode.trim()} className="rounded-lg bg-brand px-4 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Join class</button>
         </form>
         {classMessage && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{classMessage}</p>}
+        {classError && <p role="alert" className="mt-3 text-xs leading-5 text-[#ffb3aa]">{classError}</p>}
         {myClasses.length === 0 ? <p className="mt-4 text-sm text-muted">You have not joined a class yet.</p> : <ul className="mt-4 space-y-2">{myClasses.map((item) => <li key={item.id} className="flex justify-between gap-3 border-t border-[var(--line)] pt-2 text-xs"><span className="text-ink">{item.name}</span><span className="font-mono text-muted">{item.inviteCode}</span></li>)}</ul>}
       </SectionCard>
       <SectionCard>
         <h2 className="text-lg font-bold text-ink">Mastery timeline</h2>
         <p className="mt-1 text-xs text-muted">Average mastery per day over the last 30 days.</p>
-        {!progress.masteryTimeline || progress.masteryTimeline.length === 0 ? <p className="mt-4 text-sm text-muted">No mastery history yet — complete a mission or an assessment to start your timeline.</p> : <div className="mt-4 space-y-2">{progress.masteryTimeline.slice(-7).map((day) => {
+        {!progress.masteryTimeline || progress.masteryTimeline.length === 0 ? <p className="mt-4 text-sm text-muted">No mastery history yet — complete a mission or an assessment to start your timeline.</p> : <div className="mt-4 space-y-2">{progress.masteryTimeline.slice(-30).map((day) => {
           const values = Object.values(day.mastery);
           const average = values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length * 100) : 0;
           return <p key={day.date} className="flex justify-between gap-3 border-t border-[var(--line)] pt-2 text-xs"><span className="text-ink">{new Date(`${day.date}T00:00:00`).toLocaleDateString()}</span><span className="text-muted">{average}% average mastery</span></p>;
@@ -313,7 +318,7 @@ export function LearningPortal() {
     </div>}
 
     {progress && <div className="grid gap-5 lg:grid-cols-2">
-      <SectionCard><h2 className="text-lg font-bold text-ink">Concepts to revisit</h2><p className="mt-1 text-xs text-muted">Based on incorrect answers from saved attempts.</p>{progress.weakConcepts.length === 0 ? <p className="mt-4 text-sm text-muted">No weak concepts recorded yet.</p> : <div className="mt-4 space-y-2">{progress.weakConcepts.slice(0, 6).map((item) => <p key={`${item.subject}-${item.topic}-${item.conceptId}`} className="flex justify-between gap-3 border-t border-[var(--line)] pt-2 text-xs"><span className="text-ink">{item.conceptId}</span><span className="text-muted">{item.topic} · {item.incorrectResponses} missed</span></p>)}</div>}</SectionCard>
+      <SectionCard><h2 className="text-lg font-bold text-ink">Concepts to revisit</h2><p className="mt-1 text-xs text-muted">Based on incorrect answers from saved attempts.</p>{progress.weakConcepts.length === 0 ? <p className="mt-4 text-sm text-muted">No weak concepts recorded yet.</p> : <div className="mt-4 space-y-2">{progress.weakConcepts.slice(0, 6).map((item) => <p key={`${item.subject}-${item.topic}-${item.conceptId}`} className="flex justify-between gap-3 border-t border-[var(--line)] pt-2 text-xs"><span className="text-ink">{conceptTitle(item.conceptId)}</span><span className="text-muted">{item.topic} · {item.incorrectResponses} missed</span></p>)}</div>}</SectionCard>
       <SectionCard><h2 className="text-lg font-bold text-ink">Recent learning activity</h2>{progress.recentActivity.length === 0 ? <p className="mt-4 text-sm text-muted">Open a topic or complete an assessment to begin your activity history.</p> : <div className="mt-3 divide-y divide-[var(--line)]">{progress.recentActivity.slice(0, 6).map((item) => <p key={item.id} className="flex justify-between gap-3 py-2 text-xs"><span className="text-white/75">{item.type.replaceAll("_", " ")}</span><span className="text-muted">{new Date(item.occurredAt).toLocaleString()}</span></p>)}</div>}</SectionCard>
     </div>}
   </div>;
