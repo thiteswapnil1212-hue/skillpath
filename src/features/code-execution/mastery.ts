@@ -12,6 +12,9 @@ export const MISSION_CONCEPTS: Record<string, readonly string[]> = {
   "array-sum": ["array-iteration"],
   "reverse-string": ["loops"],
   "max-element": ["array-iteration"],
+  "palindrome-check": ["loops"],
+  "fizzbuzz": ["loops", "conditionals"],
+  "factorial": ["loops"],
 };
 
 export function updateMissionMasteryFromSubmission(
