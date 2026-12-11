@@ -41,7 +41,7 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
           <div className="mt-3"><Badge>{detail.badge}</Badge></div>
           <h2 className="mt-4 text-lg font-bold text-ink">The challenge</h2>
           <p className="mt-2 text-sm leading-6 text-muted">{detail.challenge}</p>
-          <div className="mt-4 rounded-xl border border-[var(--line)] border-l-2 border-l-brand bg-[var(--panel-raised)] p-4"><div className="text-[10px] font-bold uppercase tracking-[0.13em] text-muted">Example</div><pre className="mt-2 text-xs leading-5 text-ink">{detail.example}</pre></div>
+          <div className="mt-4 rounded-xl border border-[var(--line)] border-l-2 border-l-brand bg-[var(--panel-raised)] p-4"><div className="text-[10px] font-bold uppercase tracking-[0.13em] text-muted">Example</div><pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words text-xs leading-5 text-ink">{detail.example}</pre></div>
           <div className="mt-4 space-y-2 text-xs leading-5 text-muted">{detail.checks.map((check) => <p key={check} className="flex items-start gap-2"><CheckCheck size={14} className="mt-0.5 shrink-0 text-brand" /> {check}</p>)}<p className="flex items-start gap-2"><Clock3 size={14} className="mt-0.5 shrink-0 text-brand" /> Suggested time: {mission.estimatedMinutes} minutes.</p></div>
         </SectionCard>
         <MentorPanel />
