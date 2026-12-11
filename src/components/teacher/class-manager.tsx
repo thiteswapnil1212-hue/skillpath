@@ -17,6 +17,7 @@ export function ClassManager() {
   const [copiedCode, setCopiedCode] = useState("");
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -28,7 +29,7 @@ export function ClassManager() {
         if (!response.ok || !payload.ok) throw new Error(payload.ok ? "Classes could not be loaded." : payload.error.message);
         if (active) setClasses(payload.data.classes);
       } catch (error) {
-        if (active) setMessage(error instanceof Error ? error.message : "Classes could not be loaded.");
+        if (active) setError(error instanceof Error ? error.message : "Classes could not be loaded.");
       } finally {
         if (active) setLoaded(true);
       }
@@ -42,6 +43,7 @@ export function ClassManager() {
     if (!name.trim()) return;
     setCreating(true);
     setMessage("");
+    setError("");
     try {
       const response = await fetch("/api/teacher/classes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim() }) });
       const payload = await response.json() as ApiResponse<{ class: TeacherClass }>;
@@ -50,7 +52,7 @@ export function ClassManager() {
       setName("");
       setMessage(`Class "${payload.data.class.name}" created. Share its invite code with your students.`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The class could not be created.");
+      setError(error instanceof Error ? error.message : "The class could not be created.");
     } finally {
       setCreating(false);
     }
@@ -67,7 +69,7 @@ export function ClassManager() {
       if (!response.ok || !payload.ok) throw new Error(payload.ok ? "Members could not be loaded." : payload.error.message);
       setMembers((current) => ({ ...current, [classId]: payload.data.members }));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Members could not be loaded.");
+      setError(error instanceof Error ? error.message : "Members could not be loaded.");
     } finally {
       setMembersLoading(false);
     }
@@ -79,7 +81,7 @@ export function ClassManager() {
       setCopiedCode(code);
       window.setTimeout(() => setCopiedCode((current) => current === code ? "" : current), 2000);
     } catch {
-      setMessage("Copy the invite code from the text shown.");
+      setError("Copy the invite code from the text shown.");
     }
   }
 
@@ -98,6 +100,7 @@ export function ClassManager() {
         <button type="submit" disabled={creating || !name.trim()} className="rounded-lg bg-brand px-4 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Create class</button>
       </form>
       {message && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{message}</p>}
+      {error && <p role="alert" className="mt-3 text-xs leading-5 text-[#ffb3aa]">{error}</p>}
       {!loaded ? <p role="status" className="mt-4 text-sm text-muted">Loading classes…</p> : classes.length === 0 ? (
         <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No classes yet. Create your first class above — students join with its invite code.</p>
       ) : (
