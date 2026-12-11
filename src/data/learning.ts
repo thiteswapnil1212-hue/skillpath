@@ -13,6 +13,9 @@ export const LEARNING_MISSIONS: LearningMission[] = [
   { id: "palindrome-check", title: "Same both ways", description: "Check whether a word reads the same forwards and backwards.", conceptId: "loops", estimatedMinutes: 14, difficulty: "developing" },
   { id: "fizzbuzz", title: "Fizz, Buzz, FizzBuzz", description: "Build the classic counting sequence with rules for multiples of 3 and 5.", conceptId: "conditionals", estimatedMinutes: 16, difficulty: "developing" },
   { id: "factorial", title: "Multiply it down", description: "Multiply a number by every whole number below it, down to 1.", conceptId: "loops", estimatedMinutes: 14, difficulty: "developing" },
+  { id: "count-vowels", title: "Count the vowels", description: "Walk a string and count how many vowels it holds.", conceptId: "loops", estimatedMinutes: 12, difficulty: "developing" },
+  { id: "second-largest", title: "Second biggest", description: "Find the second largest distinct value in a list.", conceptId: "array-iteration", estimatedMinutes: 16, difficulty: "developing" },
+  { id: "sort-array", title: "Put them in order", description: "Return a new list with the numbers sorted smallest to largest.", conceptId: "array-iteration", estimatedMinutes: 15, difficulty: "developing" },
 ];
 
 export interface ArenaMissionDetail {
@@ -120,6 +123,45 @@ export const ARENA_MISSION_DETAILS: Record<string, ArenaMissionDetail> = {
       typescript: "function factorial(n: number): number {\n  let result = 1;\n\n  // Multiply result by each number from 2 up to n.\n  // Return -1 for a negative input.\n\n  return result;\n}\n\nconsole.log(factorial(5));",
       javascript: "function factorial(n) {\n  let result = 1;\n\n  // Multiply result by each number from 2 up to n.\n  // Return -1 for a negative input.\n\n  return result;\n}\n\nconsole.log(factorial(5));",
       python: "def factorial(n):\n    result = 1\n\n    # Multiply result by each number from 2 up to n.\n    # Return -1 for a negative input.\n\n    return result\n\nprint(factorial(5))",
+    },
+  },
+  "count-vowels": {
+    id: "count-vowels",
+    badge: "LOOPS · DEVELOPING",
+    challenge: "Complete countVowels so it returns how many vowels (a, e, i, o, u) appear in text. Count both upper- and lowercase vowels. The letter y is not a vowel, and an empty text has 0 vowels.",
+    example: "countVowels(\"hello\") → 2\ncountVowels(\"AEIOU\") → 5",
+    checks: ["Count a, e, i, o, u in both cases.", "y is not a vowel; empty text counts as 0."],
+    functionName: { typescript: "countVowels", javascript: "countVowels", python: "count_vowels" },
+    starterCode: {
+      typescript: "function countVowels(text: string): number {\n  let count = 0;\n\n  // Count each a, e, i, o, u in text, in either case.\n\n  return count;\n}\n\nconsole.log(countVowels(\"hello\"));",
+      javascript: "function countVowels(text) {\n  let count = 0;\n\n  // Count each a, e, i, o, u in text, in either case.\n\n  return count;\n}\n\nconsole.log(countVowels(\"hello\"));",
+      python: "def count_vowels(text):\n    count = 0\n\n    # Count each a, e, i, o, u in text, in either case.\n\n    return count\n\nprint(count_vowels(\"hello\"))",
+    },
+  },
+  "second-largest": {
+    id: "second-largest",
+    badge: "ARRAYS · DEVELOPING",
+    challenge: "Complete secondLargest so it returns the second largest distinct value in values. Duplicates of the largest value do not count — [5, 5, 4] returns 4. When fewer than two distinct values exist, return null.",
+    example: "secondLargest([3, 1, 4]) → 3\nsecondLargest([5, 5, 4]) → 4",
+    checks: ["Duplicates of the largest value do not count.", "Fewer than two distinct values returns null."],
+    functionName: { typescript: "secondLargest", javascript: "secondLargest", python: "second_largest" },
+    starterCode: {
+      typescript: "function secondLargest(values: number[]): number | null {\n  let largest = -Infinity;\n  let second: number | null = null;\n\n  // Track the largest and second largest distinct values.\n\n  return second;\n}\n\nconsole.log(secondLargest([3, 1, 4]));",
+      javascript: "function secondLargest(values) {\n  let largest = -Infinity;\n  let second = null;\n\n  // Track the largest and second largest distinct values.\n\n  return second;\n}\n\nconsole.log(secondLargest([3, 1, 4]));",
+      python: "def second_largest(values):\n    largest = float(\"-inf\")\n    second = None\n\n    # Track the largest and second largest distinct values.\n\n    return second\n\nprint(second_largest([3, 1, 4]))",
+    },
+  },
+  "sort-array": {
+    id: "sort-array",
+    badge: "ARRAYS · DEVELOPING",
+    challenge: "Complete sortArray so it returns a new array with the numbers in values sorted smallest to largest. Sort by numeric value, not by spelling — 10 comes after 2. Leave the input list unchanged.",
+    example: "sortArray([3, 1, 2]) → [1, 2, 3]\nsortArray([2, 10, 1]) → [1, 2, 10]",
+    checks: ["Sort numbers by value, not by spelling.", "Return a new array — do not change the input list."],
+    functionName: { typescript: "sortArray", javascript: "sortArray", python: "sort_array" },
+    starterCode: {
+      typescript: "function sortArray(values: number[]): number[] {\n  const sorted = [...values];\n\n  // Sort sorted smallest to largest, by numeric value.\n\n  return sorted;\n}\n\nconsole.log(sortArray([3, 1, 2]));",
+      javascript: "function sortArray(values) {\n  const sorted = [...values];\n\n  // Sort sorted smallest to largest, by numeric value.\n\n  return sorted;\n}\n\nconsole.log(sortArray([3, 1, 2]));",
+      python: "def sort_array(values):\n    sorted_values = sorted(values)\n\n    # Sort smallest to largest, by numeric value.\n\n    return sorted_values\n\nprint(sort_array([3, 1, 2]))",
     },
   },
 };
