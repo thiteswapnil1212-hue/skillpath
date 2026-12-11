@@ -286,6 +286,59 @@ describe("generic reflection viva", () => {
     expect(viva.message).toContain("for reflection");
   });
 
+  it("asks return and collection questions for a JavaScript count-vowels loop", () => {
+    const jsCountVowels = `function countVowels(text) {
+  let count = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i].toLowerCase();
+    if (ch === "a" || ch === "e" || ch === "i" || ch === "o" || ch === "u") {
+      count += 1;
+    }
+  }
+  return count;
+}`;
+    const viva = prepareGenericVivaForSubmit(jsCountVowels);
+
+    expect(viva.questions).toHaveLength(2);
+    expect(viva.questions[0].prompt).toContain("`return count`");
+    expect(viva.questions[1].prompt).toContain("`count`");
+    expect(viva.message).toContain("for reflection");
+  });
+
+  it("asks return and collection questions for a TypeScript second-largest loop", () => {
+    const tsSecondLargest = `function secondLargest(values: number[]): number | null {
+  let largest = -Infinity;
+  let second: number | null = null;
+  for (let i = 0; i < values.length; i++) {
+    if (values[i] > largest) {
+      second = largest === -Infinity ? null : largest;
+      largest = values[i];
+    } else if (values[i] < largest && (second === null || values[i] > second)) {
+      second = values[i];
+    }
+  }
+  return second;
+}`;
+    const viva = prepareGenericVivaForSubmit(tsSecondLargest);
+
+    expect(viva.questions).toHaveLength(2);
+    expect(viva.questions[0].prompt).toContain("`return second`");
+    expect(viva.questions[1].prompt).toContain("`second`");
+    expect(viva.message).toContain("for reflection");
+  });
+
+  it("asks return and collection questions for a Python sort-array call", () => {
+    const pythonSortArray = `def sort_array(values):
+    sorted_values = sorted(values)
+    return sorted_values`;
+    const viva = prepareGenericVivaForSubmit(pythonSortArray);
+
+    expect(viva.questions).toHaveLength(2);
+    expect(viva.questions[0].prompt).toContain("`return sorted_values`");
+    expect(viva.questions[1].prompt).toContain("`sorted_values`");
+    expect(viva.message).toContain("for reflection");
+  });
+
   it("returns no questions when no return path can be identified", () => {
     const viva = prepareGenericVivaForSubmit("x = 1");
 
