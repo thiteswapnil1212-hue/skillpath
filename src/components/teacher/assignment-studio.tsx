@@ -32,6 +32,12 @@ export function AssignmentStudio() {
   const [classes, setClasses] = useState<Array<{ id: string; name: string; inviteCode: string }>>([]);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [message, setMessage] = useState("");
+  const [messageError, setMessageError] = useState(false);
+
+  function showMessage(text: string, isError = false) {
+    setMessage(text);
+    setMessageError(isError);
+  }
   const [direction, setDirection] = useState("");
   const [personalizationDifficulty, setPersonalizationDifficulty] = useState<QuestionDifficulty>("intermediate");
   const [generationPreference, setGenerationPreference] = useState<"auto" | "ollama" | "gemini">("auto");
@@ -59,7 +65,6 @@ export function AssignmentStudio() {
   }, [questions.length, generatingPdf]);
 
   useEffect(() => {
-    fileInputRef.current?.setAttribute("webkitdirectory", "");
     const toDraft = (question: GeneratedQuestion): DraftQuestion => ({
       id: question.id, prompt: question.prompt, answer: question.correctAnswer, source: question.source.excerpt,
       difficulty: question.difficulty, conceptId: question.conceptId, options: question.options, explanation: question.explanation,
@@ -74,7 +79,7 @@ export function AssignmentStudio() {
         setAssignments(payload.data.map((assignment) => ({ id: assignment.id, topicId: assignment.topicId, title: assignment.title, subject: assignment.subject, topic: assignment.topic, content: assignment.instructions, questions: assignment.questions.map(toDraft), status: assignment.status === "published" ? "published" : "draft", learningStage: assignment.learningStage, createdAt: assignment.createdAt, publishedAt: assignment.publishedAt, visualExplanation: assignment.visualExplanation, classIds: assignment.classIds ?? [] })));
       } catch {
         setAssignments([]);
-        setMessage("Saved assignments are unavailable right now. You can still prepare a draft and try again.");
+        showMessage("Saved assignments are unavailable right now. You can still prepare a draft and try again.", true);
       }
     };
     const loadClasses = async () => {
@@ -97,11 +102,11 @@ export function AssignmentStudio() {
 
   function personalizeQuestions() {
     if (questions.length === 0) {
-      setMessage("Generate question drafts first, then add a direction to personalize them.");
+      showMessage("Generate question drafts first, then add a direction to personalize them.", true);
       return;
     }
     setQuestions((current) => personalizeDraftQuestions(current, direction, personalizationDifficulty));
-    setMessage("Questions personalized locally. Review the wording and answer keys before adding the kit to the student portal.");
+    showMessage("Questions personalized locally. Review the wording and answer keys before adding the kit to the student portal.");
   }
 
   async function processContentFiles(files: File[]) {
@@ -112,7 +117,7 @@ export function AssignmentStudio() {
       || presentationPattern.test(file.name)
       || textDocumentPattern.test(file.name));
     if (supportedFiles.length === 0) {
-      setMessage("Drop a course file or your notes here.");
+      showMessage("Drop a course file or your notes here.", true);
       return;
     }
     setSelectedFiles(supportedFiles);
@@ -123,7 +128,7 @@ export function AssignmentStudio() {
       const extractedText = await Promise.all(textFiles.map((file) => file.text()));
       setContent((current) => [current.trim(), ...extractedText].filter(Boolean).join("\n\n"));
     }
-    setMessage(firstDocument
+    showMessage(firstDocument
       ? `${supportedFiles.length} file${supportedFiles.length === 1 ? "" : "s"} selected. Choose a document below, then generate questions from it.`
       : `${supportedFiles.length} text file${supportedFiles.length === 1 ? "" : "s"} added to the teaching content.`);
   }
@@ -150,7 +155,7 @@ export function AssignmentStudio() {
     if (pastedText) {
       event.preventDefault();
       setContent((current) => [current.trim(), pastedText].filter(Boolean).join("\n\n"));
-      setMessage("Pasted teaching notes into the content area.");
+      showMessage("Pasted teaching notes into the content area.");
     }
   }
 
@@ -158,7 +163,7 @@ export function AssignmentStudio() {
     const selectedFile = selectedFiles.find((item) => item.name === selectedPdfName);
     const file = selectedFile ?? (content.trim() ? new File([content], "pasted-notes.txt", { type: "text/plain" }) : null);
     if (!file) {
-      setMessage("Add or paste some teaching material first.");
+      showMessage("Add or paste some teaching material first.", true);
       return;
     }
     setGeneratingPdf(true);
@@ -166,7 +171,7 @@ export function AssignmentStudio() {
     setGenerationFailed(false);
     setLocalDrafted(false);
     setQuestions([]);
-    setMessage("Preparing your notes for question generation…");
+    showMessage("Preparing your notes for question generation…");
     try {
       const form = new FormData();
       form.append("file", file);
@@ -190,10 +195,10 @@ export function AssignmentStudio() {
       const questionCount = payload.data.questions.length;
       const questionCountLabel = questionCount < payload.data.requestedCount ? `${questionCount} of ${payload.data.requestedCount} requested` : `${questionCount}`;
       const evidenceSectionCount = payload.data.retrieval.chunks.length;
-      setMessage(`Created ${questionCountLabel} drafts from ${payload.data.sourceFile} using ${providerName} and ${evidenceSectionCount} sections of your notes. Review and approve the questions before publishing.`);
+      showMessage(`Created ${questionCountLabel} drafts from ${payload.data.sourceFile} using ${providerName} and ${evidenceSectionCount} sections of your notes. Review and approve the questions before publishing.`);
     } catch (error) {
       setGenerationFailed(true);
-      setMessage(error instanceof Error ? error.message : "Questions could not be created from this material.");
+      showMessage(error instanceof Error ? error.message : "Questions could not be created from this material.", true);
     } finally {
       setGeneratingPdf(false);
     }
@@ -203,14 +208,14 @@ export function AssignmentStudio() {
     const count = learningStage === "diagnostic" ? 5 : 7;
     const drafts = draftQuestionsFromNotes(content, count, personalizationDifficulty);
     if (drafts.length === 0) {
-      setMessage("No question-ready sentences were found in the notes. Add substantive sentences with specific terms, numbers, or concepts and try again.");
+      showMessage("No question-ready sentences were found in the notes. Add substantive sentences with specific terms, numbers, or concepts and try again.", true);
       return;
     }
     setQuestions(drafts);
     setVisualExplanation(null);
     setGenerationFailed(false);
     setLocalDrafted(true);
-    setMessage(`Drafted ${drafts.length} questions locally — no AI was used. Review every answer and source, then approve before publishing.`);
+    showMessage(`Drafted ${drafts.length} questions locally — no AI was used. Review every answer and source, then approve before publishing.`);
   }
 
   function updateQuestion(id: string, patch: Partial<DraftQuestion>) {
@@ -226,21 +231,17 @@ export function AssignmentStudio() {
       : question));
   }
 
-  function approveAllQuestions() {
-    setQuestions((current) => current.map((question) => ({ ...question, generationStatus: "grounded", reviewStatus: "reviewed" })));
-  }
-
   async function saveAssignment(status: "draft" | "published", questionList = questions, visualGuide = visualExplanation): Promise<boolean> {
     if (!title.trim() || !subject.trim() || !topic.trim() || questionList.length === 0) {
-      setMessage("Add a title, subject, topic, and at least one question before saving.");
+      showMessage("Add a title, subject, topic, and at least one question before saving.", true);
       return false;
     }
     if (status === "published" && (learningStage === "diagnostic" ? questionList.length < 4 || questionList.length > 5 : questionList.length < 6 || questionList.length > 7)) {
-      setMessage(learningStage === "diagnostic" ? "A published diagnostic needs 4 to 5 questions. Generate or prepare more questions before publishing." : "A published follow-up set needs 6 to 7 questions. Generate or prepare more questions before publishing.");
+      showMessage(learningStage === "diagnostic" ? "A published diagnostic needs 4 to 5 questions. Generate or prepare more questions before publishing." : "A published follow-up set needs 6 to 7 questions. Generate or prepare more questions before publishing.", true);
       return false;
     }
     if (status === "published" && questionList.some((question) => question.generationStatus !== "grounded" || (question.reviewStatus !== "reviewed" && question.reviewStatus !== "published"))) {
-      setMessage("Approve every question after checking its wording, answer, and source before publishing.");
+      showMessage("Approve every question after checking its wording, answer, and source before publishing.", true);
       return false;
     }
 
@@ -279,10 +280,10 @@ export function AssignmentStudio() {
       setAssignmentId(payload.data.id);
       setTopicId(payload.data.topicId);
       setAssignments((current) => [{ ...assignment, id: payload.data.id, topicId: payload.data.topicId, learningStage, status }, ...current.filter((item) => item.id !== payload.data.id)]);
-      setMessage(status === "published" ? "Assignment published to the student portal." : "Draft saved to the server.");
+      showMessage(status === "published" ? "Assignment published to the student portal." : "Draft saved to the server.");
       return true;
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Assignment could not be saved.");
+      showMessage(error instanceof Error ? error.message : "Assignment could not be saved.", true);
       return false;
     }
   }
@@ -298,7 +299,7 @@ export function AssignmentStudio() {
     setQuestions(assignment.questions);
     setVisualExplanation(assignment.visualExplanation ?? null);
     setSelectedClassIds(assignment.classIds ?? []);
-    setMessage("Draft loaded for editing.");
+    showMessage("Draft loaded for editing.");
   }
 
   function createFollowUpStage() {
@@ -309,7 +310,7 @@ export function AssignmentStudio() {
     setVisualExplanation(null);
     setSelectedClassIds([]);
     setLearningStage("practice");
-    setMessage("Create follow-up questions for this same topic. The topic ID is retained.");
+    showMessage("Create follow-up questions for this same topic. The topic ID is retained.");
   }
 
   const published = assignments.filter((assignment) => assignment.status === "published");
@@ -356,7 +357,7 @@ export function AssignmentStudio() {
         </div>
 
         {selectedFiles.length > 0 && <div className="mt-4 rounded-xl border border-brand/20 bg-brand/[.05] p-4">
-          <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.12em] text-brand">Selected content</p><p className="mt-1 text-[11px] text-muted">Folder picker results · {selectedFiles.length} file{selectedFiles.length === 1 ? "" : "s"}</p></div><button type="button" aria-label="Clear selected content" onClick={() => { setSelectedFiles([]); setSelectedPdfName(""); }} className="text-white/40 hover:text-white"><X size={15} /></button></div>
+          <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.12em] text-brand">Selected content</p><p className="mt-1 text-[11px] text-muted">Selected files · {selectedFiles.length} file{selectedFiles.length === 1 ? "" : "s"}</p></div><button type="button" aria-label="Clear selected content" onClick={() => { setSelectedFiles([]); setSelectedPdfName(""); }} className="text-white/40 hover:text-white"><X size={15} /></button></div>
           <div className="mt-3 space-y-2">{selectedFiles.map((file) => { const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"); const isPresentation = presentationPattern.test(file.name); const isTextDocument = textDocumentPattern.test(file.name) || file.type.startsWith("text/"); return <button key={`${file.name}-${file.size}`} type="button" onClick={() => (isPdf || isPresentation || isTextDocument) && setSelectedPdfName(file.name)} className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs ${selectedPdfName === file.name ? "border-brand bg-brand-soft text-ink" : "border-white/10 text-white/60"}`}><FileText size={14} className={isPdf || isPresentation || isTextDocument ? "text-brand" : "text-white/35"} /><span className="min-w-0 flex-1 truncate">{file.webkitRelativePath || file.name}</span><span className="text-[10px] text-white/35">{Math.ceil(file.size / 1024)} KB</span></button>; })}</div>
           {selectedPdfName && <p className="mt-3 text-xs text-muted">Ready to generate from <strong className="text-ink">{selectedPdfName}</strong>.</p>}
         </div>}
@@ -484,7 +485,6 @@ export function AssignmentStudio() {
             </div>
             <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
               <p className="mr-auto text-xs text-muted">Teacher approval: {approvedQuestionCount}/{questions.length} questions</p>
-              {approvedQuestionCount < questions.length && <button type="button" onClick={approveAllQuestions} className="inline-flex items-center gap-2 border border-brand/40 px-4 py-3 text-sm font-semibold text-brand hover:bg-brand/10"><Check size={15} /> Approve all after review</button>}
               <button type="button" onClick={() => saveAssignment("draft")} className="inline-flex items-center gap-2 border border-[var(--line)] px-4 py-3 text-sm font-semibold text-ink hover:border-brand"><Check size={15} /> Save draft</button>
               <button type="button" onClick={() => saveAssignment("published")} disabled={!canPublish} className="inline-flex items-center gap-2 bg-brand px-4 py-3 text-sm font-bold text-[#171411] hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-45"><Send size={15} /> Publish approved questions</button>
             </div>
@@ -492,7 +492,7 @@ export function AssignmentStudio() {
           </div>
         )}
 
-        {message && <p role={generationFailed ? "alert" : "status"} aria-live={generationFailed ? "assertive" : "polite"} className={`mt-4 text-xs leading-5 ${generationFailed ? "text-[#ffb3aa]" : "text-muted"}`}>{message}</p>}
+        {message && <p role={messageError || generationFailed ? "alert" : "status"} aria-live={messageError || generationFailed ? "assertive" : "polite"} className={`mt-4 text-xs leading-5 ${messageError || generationFailed ? "text-[#ffb3aa]" : "text-muted"}`}>{message}</p>}
         <p className="mt-5 border-t border-[var(--line)] pt-4 text-[11px] leading-5 text-muted">Saved assignments are loaded from the connected workspace. Nothing is shown until it has been saved.</p>
       </SectionCard>
 
