@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import type { Concept, ConceptId } from "@/types/domain";
 import { isConceptEligible } from "@/features/adaptive-learning";
+import { ARENA_MISSION_DETAILS, LEARNING_MISSIONS } from "@/data/learning";
 
 type Point = { x: number; y: number };
 const positions: Record<string, Point> = {
@@ -29,12 +30,26 @@ export function ConceptMap({ concepts, mastery }: { concepts: readonly Concept[]
   const frontier = concepts.filter((concept) => unlocked[concept.id]).sort((a, b) => (mastery[a.id] ?? 0) - (mastery[b.id] ?? 0))[0]?.id;
 
   function openConcept(conceptId: ConceptId) {
-    router.push(unlocked[conceptId] ? "/arena" : "/assessment");
+    if (!unlocked[conceptId]) { router.push("/assessment"); return; }
+    const arenaMission = LEARNING_MISSIONS.find((mission) => mission.conceptId === conceptId && mission.id in ARENA_MISSION_DETAILS);
+    router.push(arenaMission ? `/arena?mission=${arenaMission.id}` : "/arena");
   }
 
-  return <div className="relative min-h-[540px] overflow-x-auto rounded-2xl border border-white/10 bg-[#0b0e10] p-3 sm:p-5">
+  return <div className="relative rounded-2xl border border-white/10 bg-[#0b0e10] p-3 sm:min-h-[540px] sm:p-5">
     <div className="pointer-events-none absolute inset-0 opacity-35 [background-image:linear-gradient(rgba(255,255,255,.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.04)_1px,transparent_1px)] [background-size:44px_44px]" />
-    <svg viewBox="0 0 900 500" className="relative min-w-[760px]" role="img" aria-label="Animated concept prerequisite map">
+    <div className="relative space-y-2 sm:hidden">
+      {concepts.map((concept) => {
+        const percent = Math.round((mastery[concept.id] ?? 0) * 100);
+        const locked = !unlocked[concept.id];
+        const isFrontier = frontier === concept.id;
+        return <button type="button" key={concept.id} onClick={() => openConcept(concept.id)} onFocus={() => setActive(concept.id)} onBlur={() => setActive(null)} className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[.02] px-4 py-3 text-left">
+          {locked ? <LockKeyhole size={15} className="shrink-0 text-white/45" /> : <span className="w-10 shrink-0 text-sm font-bold text-brand">{percent}%</span>}
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-white">{concept.title}</span><span className="block text-[11px] text-white/45">{locked ? "Complete prerequisites" : isFrontier ? "Your next frontier" : "Continue in arena"}</span></span>
+          <span className="shrink-0 text-[11px] font-bold text-brand">{locked ? "Check-in →" : "Continue →"}</span>
+        </button>;
+      })}
+    </div>
+    <svg viewBox="0 0 900 500" className="relative hidden w-full sm:block" role="img" aria-label="Animated concept prerequisite map">
       <g aria-hidden="true">
         {concepts.flatMap((concept, conceptIndex) => concept.prerequisites.map((prerequisite, edgeIndex) => {
           const from = positions[prerequisite];
