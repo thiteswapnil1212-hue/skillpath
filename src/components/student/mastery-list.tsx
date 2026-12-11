@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Clock3, Sparkles } from "lucide-react";
 import { CONCEPT_GRAPH, selectNextMission } from "@/features/adaptive-learning";
-import { LEARNING_MISSIONS } from "@/data/learning";
+import { LEARNING_MISSIONS, ARENA_MISSION_DETAILS, conceptTitle } from "@/data/learning";
 import { LEARNING_CONFIG } from "@/config/learning";
 import { readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import { SectionCard } from "@/components/ui/section-card";
@@ -71,8 +71,8 @@ export function MasteryList({ learnerId, demoMode = false }: { learnerId: string
         <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.12em] text-brand"><Sparkles size={13} /> Suggested mission</p>
         <h3 className="mt-2 text-sm font-bold text-ink">{nextMission.title}</h3>
         <p className="mt-1 text-xs leading-5 text-muted">{nextMission.description}</p>
-        <p className="mt-2 inline-flex items-center gap-1 text-[10px] text-muted"><Clock3 size={12} /> {nextMission.estimatedMinutes} min · {nextMission.conceptId} · lowest mastery with unlocked prerequisites</p>
-        <Link href="/arena" className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-brand hover:text-brand-dark">Open practice space <ArrowRight size={14} /></Link>
+        <p className="mt-2 inline-flex items-center gap-1 text-[10px] text-muted"><Clock3 size={12} /> {nextMission.estimatedMinutes} min · {conceptTitle(nextMission.conceptId)} · lowest mastery with unlocked prerequisites</p>
+        <Link href={nextMission.id in ARENA_MISSION_DETAILS ? `/arena?mission=${nextMission.id}` : "/arena"} className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-brand hover:text-brand-dark">Open practice space <ArrowRight size={14} /></Link>
       </div>}
       <p className="mt-5 border-t border-[var(--line)] pt-4 text-xs leading-5 text-muted">Values update after check-ins in this browser and completed assignments.</p>
       <Link href="/assessment" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-brand hover:text-brand-dark">Take a quick check-in <ArrowRight size={15} /></Link>
