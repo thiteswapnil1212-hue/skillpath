@@ -5,13 +5,15 @@ export const SESSION_HISTORY_STORAGE_KEY = "skillpath:arena-sessions";
 
 export interface StoredArenaSession {
   sessionId: string;
+  learnerId?: string;
   events: SessionEvent[];
 }
 
 export function isStoredArenaSession(value: unknown): value is StoredArenaSession {
   if (!value || typeof value !== "object") return false;
-  const candidate = value as { sessionId?: unknown; events?: unknown };
+  const candidate = value as { sessionId?: unknown; learnerId?: unknown; events?: unknown };
   return typeof candidate.sessionId === "string"
+    && (candidate.learnerId === undefined || typeof candidate.learnerId === "string")
     && Array.isArray(candidate.events)
     && candidate.events.every((event) => {
       if (!event || typeof event !== "object") return false;
