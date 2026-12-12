@@ -20,14 +20,18 @@ function textLines(value: string, length: number) {
   const lines: string[] = [];
   let line = "";
   for (const word of words) {
-    if (`${line} ${word}`.trim().length > length && line) {
+    const next = `${line} ${word}`.trim();
+    if (next.length > length && line) {
       lines.push(line);
       line = word;
+      if (lines.length === 2) break;
     } else {
-      line = `${line} ${word}`.trim();
+      line = next;
     }
   }
-  if (line) lines.push(line);
+  const truncated = lines.length === 2 && line.length > 0;
+  if (!truncated && line) lines.push(line);
+  if (truncated && lines.length > 0) lines[lines.length - 1] = `${lines[lines.length - 1]}…`;
   return lines.slice(0, 2);
 }
 
@@ -61,7 +65,7 @@ function GuideDiagram({ guide }: { guide: VisualGuide }) {
           <title>{`${node.label}: ${node.description}`}</title>
           <rect x={position.x} y={position.y} width={nodeWidth} height={nodeHeight} rx="14" fill="rgb(28 35 37)" stroke="rgb(232 185 106 / .45)" />
           <circle cx={position.x + 18} cy={position.y + 19} r="5" fill="rgb(232 185 106)" />
-          <text x={position.x + 32} y={position.y + 23} className="fill-white text-[13px] font-semibold">{node.label.slice(0, 26)}</text>
+          <text x={position.x + 32} y={position.y + 23} className="fill-white text-[13px] font-semibold">{node.label.length > 26 ? `${node.label.slice(0, 26)}…` : node.label}</text>
           {descriptionLines.map((line, lineIndex) => <text key={line} x={position.x + 16} y={position.y + 49 + lineIndex * 16} className="fill-white/45 text-[10px]">{line}</text>)}
         </g>;
       })}
