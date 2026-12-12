@@ -93,7 +93,7 @@ export function AnimatedNumber({
 
   const displayedValue = reduceMotion ? value : current;
   const rendered = format ? format(displayedValue) : displayedValue.toFixed(decimals);
-  return <span className={className} aria-label={`${prefix}${format ? format(value) : value.toFixed(decimals)}${suffix}`}>{prefix}{rendered}{suffix}</span>;
+  return <span className={className}>{prefix}{rendered}{suffix}</span>;
 }
 
 export function GradientText({ children, className = "" }: { children: ReactNode; className?: string }) {
