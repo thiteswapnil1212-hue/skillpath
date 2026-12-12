@@ -37,6 +37,31 @@ type Phase = "overview" | "diagnostic" | "explanation" | "practice" | "complete"
 
 type StudentClass = { id: string; name: string; inviteCode: string; createdAt: string };
 
+function phaseTitle(phase: Phase): string {
+  switch (phase) {
+    case "overview": return "Ready";
+    case "diagnostic": return "Diagnostic";
+    case "practice": return "Practice";
+    case "explanation": return "Reviewing results";
+    case "complete": return "Complete";
+  }
+}
+
+function eventTitle(type: string): string {
+  switch (type) {
+    case "topic_opened": return "Topic opened";
+    case "diagnostic_completed": return "Diagnostic completed";
+    case "explanation_viewed": return "Explanation viewed";
+    case "concept_revisited": return "Concept revisited";
+    case "practice_completed": return "Practice completed";
+    case "topic_completed": return "Topic completed";
+    case "mission_started": return "Mission started";
+    case "mission_submitted": return "Mission submitted";
+    case "viva_completed": return "Viva completed";
+    default: return type.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+}
+
 async function readApi<T>(response: Response): Promise<T> {
   const payload = await response.json() as ApiResponse<T>;
   if (!response.ok || !payload.ok) throw new Error(payload.ok ? "The request could not be completed." : payload.error.message);
@@ -260,7 +285,7 @@ export function LearningPortal() {
     </SectionCard>}
 
     {activeTopic && <SectionCard>
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--line)] pb-4"><div><button type="button" onClick={() => { setActiveTopicId(null); setActiveAssignmentId(null); setPhase("overview"); }} className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-dark"><ArrowLeft size={14} /> All topics</button><p className="mt-4 text-[10px] font-bold uppercase tracking-[.14em] text-brand">{activeTopic.assignments[0]?.subject}</p><h2 className="mt-1 text-xl font-bold text-ink">{activeTopic.assignments[0]?.topic}</h2><p className="mt-1 text-xs text-muted">{activeTopic.assignments.find((assignment) => assignment.learningStage === "diagnostic")?.title ?? activeTopic.assignments[0]?.title}</p></div><span className="border border-[var(--line)] px-3 py-1.5 text-[10px] font-bold uppercase text-muted">{phase === "overview" ? "Ready" : phase === "complete" ? "Complete" : phase}</span></div>
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--line)] pb-4"><div><button type="button" onClick={() => { setActiveTopicId(null); setActiveAssignmentId(null); setPhase("overview"); }} className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-dark"><ArrowLeft size={14} /> All topics</button><p className="mt-4 text-[10px] font-bold uppercase tracking-[.14em] text-brand">{activeTopic.assignments[0]?.subject}</p><h2 className="mt-1 text-xl font-bold text-ink">{activeTopic.assignments[0]?.topic}</h2><p className="mt-1 text-xs text-muted">{activeTopic.assignments.find((assignment) => assignment.learningStage === "diagnostic")?.title ?? activeTopic.assignments[0]?.title}</p></div><span className="border border-[var(--line)] px-3 py-1.5 text-[10px] font-bold uppercase text-muted">{phaseTitle(phase)}</span></div>
 
       {phase === "overview" && <div className="mt-5 space-y-4">
         <p className="text-sm leading-6 text-muted">{activeTopic.visualExplanation?.summary ?? "Your teacher has published this topic. Start with its diagnostic to measure what you already understand."}</p>
@@ -270,13 +295,13 @@ export function LearningPortal() {
 
       {(phase === "diagnostic" || phase === "practice") && activeAssignment && <div className="mt-5 space-y-5">
         <div><p className="text-[10px] font-bold uppercase tracking-[.13em] text-brand">{phase === "diagnostic" ? "Starting diagnostic" : "Follow-up practice"}</p><p className="mt-1 text-xs text-muted">{activeAssignment.questions.length} teacher-authored questions</p></div>
-        {activeAssignment.questions.map((question, index) => <fieldset key={question.id} className="border-t border-[var(--line)] pt-4 text-sm font-semibold leading-6 text-ink"><legend>{index + 1}. {question.prompt}</legend>{question.options?.length ? <div className="mt-2 grid gap-2">{question.options.map((option) => <label key={option} className="flex items-center gap-2 border border-white/10 px-3 py-2 text-xs font-normal text-white/75 hover:border-brand"><input type="radio" name={`${activeAssignment.id}-${question.id}`} value={option} checked={answers[question.id] === option} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} />{option}</label>)}</div> : <input value={answers[question.id] ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} className="mt-2 w-full border border-[var(--line)] bg-[#0b0d0f] px-3 py-3 text-sm font-normal text-ink outline-none focus:border-brand" />}</fieldset>)}
+        {activeAssignment.questions.map((question, index) => <fieldset key={question.id} className="border-t border-[var(--line)] pt-4 text-sm font-semibold leading-6 text-ink"><legend>{index + 1}. {question.prompt}</legend>{question.options?.length ? <div className="mt-2 grid gap-2">{question.options.map((option) => <label key={option} className="flex items-center gap-2 border border-white/10 px-3 py-2 text-xs font-normal text-white/75 hover:border-brand"><input type="radio" name={`${activeAssignment.id}-${question.id}`} value={option} checked={answers[question.id] === option} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} />{option}</label>)}</div> : <input aria-label={`Your answer to question ${index + 1}`} value={answers[question.id] ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} className="mt-2 w-full border border-[var(--line)] bg-[#0b0d0f] px-3 py-3 text-sm font-normal text-ink outline-none focus:border-brand" />}</fieldset>)}
         <button type="button" onClick={() => void submitAssignment()} disabled={pending} className="inline-flex items-center gap-2 bg-brand px-4 py-3 text-sm font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">{pending ? <Clock3 size={15} className="animate-spin" /> : <Send size={15} />} {pending ? "Scoring and saving…" : "Submit answers"}</button>
       </div>}
 
       {phase === "explanation" && result && <div className="mt-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm font-bold text-ink">{result.score}/{result.total} correct</p><p className="text-xs text-muted">{result.learningStage === "diagnostic" ? "Diagnostic result" : "Practice result"} · saved to your history</p></div>
-        {uniqueWeakConcepts.length > 0 ? <p className="text-xs leading-5 text-amber-300">Review these concepts before continuing: {uniqueWeakConcepts.join(", ")}</p> : <p className="text-xs leading-5 text-emerald-300">No weak concepts were detected in this attempt.</p>}
+        {uniqueWeakConcepts.length > 0 ? <p className="text-xs leading-5 text-amber-300">Review these concepts before continuing: {uniqueWeakConcepts.map((conceptId) => conceptTitle(conceptId)).join(", ")}</p> : <p className="text-xs leading-5 text-emerald-300">No weak concepts were detected in this attempt.</p>}
         <div className="space-y-3">{result.feedback.map((item, index) => {
           const question = activeAssignment?.questions.find((candidate) => candidate.id === item.questionId)
             ?? activeTopic.assignments.flatMap((assignment) => assignment.questions).find((candidate) => candidate.id === item.questionId);
@@ -319,7 +344,7 @@ export function LearningPortal() {
 
     {progress && <div className="grid gap-5 lg:grid-cols-2">
       <SectionCard><h2 className="text-lg font-bold text-ink">Concepts to revisit</h2><p className="mt-1 text-xs text-muted">Based on incorrect answers from saved attempts.</p>{progress.weakConcepts.length === 0 ? <p className="mt-4 text-sm text-muted">No weak concepts recorded yet.</p> : <div className="mt-4 space-y-2">{progress.weakConcepts.slice(0, 6).map((item) => <p key={`${item.subject}-${item.topic}-${item.conceptId}`} className="flex justify-between gap-3 border-t border-[var(--line)] pt-2 text-xs"><span className="text-ink">{conceptTitle(item.conceptId)}</span><span className="text-muted">{item.topic} · {item.incorrectResponses} missed</span></p>)}</div>}</SectionCard>
-      <SectionCard><h2 className="text-lg font-bold text-ink">Recent learning activity</h2>{progress.recentActivity.length === 0 ? <p className="mt-4 text-sm text-muted">Open a topic or complete an assessment to begin your activity history.</p> : <div className="mt-3 divide-y divide-[var(--line)]">{progress.recentActivity.slice(0, 6).map((item) => <p key={item.id} className="flex justify-between gap-3 py-2 text-xs"><span className="text-white/75">{item.type.replaceAll("_", " ")}</span><span className="text-muted">{new Date(item.occurredAt).toLocaleString()}</span></p>)}</div>}</SectionCard>
+      <SectionCard><h2 className="text-lg font-bold text-ink">Recent learning activity</h2>{progress.recentActivity.length === 0 ? <p className="mt-4 text-sm text-muted">Open a topic or complete an assessment to begin your activity history.</p> : <div className="mt-3 divide-y divide-[var(--line)]">{progress.recentActivity.slice(0, 6).map((item) => <p key={item.id} className="flex justify-between gap-3 py-2 text-xs"><span className="text-white/75">{eventTitle(item.type)}</span><span className="text-muted">{new Date(item.occurredAt).toLocaleString()}</span></p>)}</div>}</SectionCard>
     </div>}
   </div>;
 }
