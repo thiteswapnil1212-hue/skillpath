@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { PageIntro, PageLayout } from "@/components/layout/page-layout";
 import { SectionCard } from "@/components/ui/section-card";
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "Teacher workspace" };
 export default async function TeacherPage() {
   await requireWorkspaceRole("teacher");
   const session = await getTeacherSession();
-  if (!session) return null;
+  if (!session) redirect("/login/teacher");
 
   return <PageLayout>
     <PageIntro eyebrow="Teacher workspace / Command center" title="Design the next lesson." description="Create thoughtful question sets, check the references, and move your learners forward with clarity.">
