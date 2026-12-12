@@ -339,6 +339,50 @@ describe("generic reflection viva", () => {
     expect(viva.message).toContain("for reflection");
   });
 
+  it("asks return and collection questions for a Python factorial with an early guard return", () => {
+    const pythonFactorial = `def factorial(n):
+    if n < 0:
+        return -1
+    result = 1
+    for i in range(2, n + 1):
+        result *= i
+    return result`;
+    const viva = prepareGenericVivaForSubmit(pythonFactorial);
+
+    expect(viva.questions).toHaveLength(2);
+    expect(viva.questions[0].prompt).toContain("`return result`");
+    expect(viva.questions[1].prompt).toContain("`result`");
+    expect(viva.message).toContain("for reflection");
+  });
+
+  it("asks return and collection questions for a JavaScript accumulator with an early guard return", () => {
+    const jsFactorial = `function factorial(n) {
+  if (n < 0) {
+    return -1;
+  }
+  let result = 1;
+  for (let i = 2; i <= n; i++) {
+    result *= i;
+  }
+  return result;
+}`;
+    const viva = prepareGenericVivaForSubmit(jsFactorial);
+
+    expect(viva.questions).toHaveLength(2);
+    expect(viva.questions[0].prompt).toContain("`return result`");
+    expect(viva.questions[1].prompt).toContain("`result`");
+    expect(viva.message).toContain("for reflection");
+  });
+
+  it("returns no questions when the only return is a literal guard value", () => {
+    const viva = prepareGenericVivaForSubmit(`def factorial(n):
+    if n < 0:
+        return -1`);
+
+    expect(viva.questions).toEqual([]);
+    expect(viva.message).toBe("Could not identify the return path and collection in your code to generate explanation questions.");
+  });
+
   it("returns no questions when no return path can be identified", () => {
     const viva = prepareGenericVivaForSubmit("x = 1");
 
