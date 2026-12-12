@@ -41,7 +41,7 @@ function formatTimestamp(timestamp: string): string {
   return Number.isNaN(parsed.getTime()) ? timestamp : parsed.toLocaleTimeString();
 }
 
-export function SessionReplay({ sessionId, events, onStartNewAttempt, initialTimestamp }: SessionReplayProps) {
+export function SessionReplay({ events, onStartNewAttempt, initialTimestamp }: SessionReplayProps) {
   const initialIndex = initialTimestamp ? events.findIndex((event) => event.occurredAt === initialTimestamp) : -1;
   const [selectedIndex, setSelectedIndex] = useState<number | null>(initialIndex >= 0 ? initialIndex : null);
   const signals = deriveIntegritySignals(events);
@@ -59,9 +59,9 @@ export function SessionReplay({ sessionId, events, onStartNewAttempt, initialTim
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-lg font-bold text-ink">Session timeline</h2>
-        <p className="mt-1 text-xs text-muted">Attempt {sessionId.slice(0, 8)} · {events.length} events</p>
+        <p className="mt-1 text-xs text-muted">Attempt · {events.length} event{events.length === 1 ? "" : "s"}{events.length > 0 ? ` · started ${formatTimestamp(events[0].occurredAt)}` : ""}</p>
       </div>
-      {onStartNewAttempt && <button type="button" onClick={onStartNewAttempt} className="rounded-full border border-[var(--line)] px-3 py-1.5 text-xs font-bold text-ink hover:bg-[var(--panel-raised)]">New attempt</button>}
+      {onStartNewAttempt && <button type="button" onClick={onStartNewAttempt} className="rounded-full border border-[var(--line)] px-3 py-2 text-xs font-bold text-ink hover:bg-[var(--panel-raised)]">New attempt</button>}
     </div>
 
     <div className="mt-4 rounded-xl bg-[var(--panel-raised)] p-3 text-xs leading-5 text-muted">
@@ -82,9 +82,9 @@ export function SessionReplay({ sessionId, events, onStartNewAttempt, initialTim
 
     {events.length > 0 ? <>
       <label htmlFor="timeline-scrubber" className="mt-5 block text-xs font-bold text-ink">Replay position</label>
-      <div className="relative mt-3 h-5">
-        <div className="absolute inset-x-0 top-2 h-px bg-white/15" aria-hidden="true" />
-        {events.map((event, index) => <motion.button key={event.id} type="button" aria-label={`Jump to ${event.kind} event ${index + 1}`} onClick={() => setSelectedIndex(index)} className={`absolute top-0 size-4 -translate-x-1/2 rounded-full border-2 border-[#12171a] ${event.kind === "run" ? "bg-brand" : event.kind === "submit" ? "bg-[#67c9a2]" : event.kind === "focus-change" ? "bg-[#d66a5d]" : "bg-white/40"} ${index === activeIndex ? "ring-2 ring-brand/40" : ""}`} style={{ left: `${events.length === 1 ? 0 : (index / (events.length - 1)) * 100}%` }} />)}
+      <div className="relative mt-3 h-6">
+        <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white/15" aria-hidden="true" />
+        {events.map((event, index) => <motion.button key={event.id} type="button" aria-label={`Jump to ${event.kind} event ${index + 1}`} onClick={() => setSelectedIndex(index)} className={`absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#12171a] ${event.kind === "run" ? "bg-brand" : event.kind === "submit" ? "bg-[#67c9a2]" : event.kind === "focus-change" ? "bg-[#d66a5d]" : "bg-white/40"} ${index === activeIndex ? "ring-2 ring-brand/40" : ""}`} style={{ left: `${events.length === 1 ? 0 : (index / (events.length - 1)) * 100}%` }} />)}
       </div>
       <input
         id="timeline-scrubber"
