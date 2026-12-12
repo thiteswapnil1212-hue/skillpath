@@ -294,7 +294,7 @@ export async function listTeacherLearningRecords(ownerId: string): Promise<Array
     const events = await listDemoStudentEvents();
     return profiles.flatMap((profile) => {
       const attempts = state.attempts.filter((attempt) => attempt.learnerId === profile.id && assignmentIds.has(attempt.assignmentId));
-      const studentEvents = events.filter((event) => event.learnerId === profile.id && assignmentIds.has(event.assignmentId));
+      const studentEvents = events.filter((event) => event.learnerId === profile.id && event.assignmentId !== undefined && assignmentIds.has(event.assignmentId));
       if (attempts.length === 0 && studentEvents.length === 0) return [];
       const lastActivityAt = [profile.lastActivityAt, attempts[0]?.submittedAt ?? "", studentEvents[0]?.occurredAt ?? ""].sort().at(-1) ?? profile.lastActivityAt;
       return [{ student: { ...profile, lastActivityAt }, attempts: attempts.map((attempt) => ({ ...attempt, learningStage: attempt.learningStage ?? "diagnostic" as const })).sort((left, right) => right.submittedAt.localeCompare(left.submittedAt)), events: studentEvents }];
@@ -346,7 +346,7 @@ export async function listTeacherLearningRecords(ownerId: string): Promise<Array
     const local = await readDemoState();
     const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
     const localAttempts = local.attempts.filter((attempt) => quizIds.includes(attempt.assignmentId));
-    const localEvents = (await listDemoStudentEvents()).filter((event) => quizIds.includes(event.assignmentId));
+    const localEvents = (await listDemoStudentEvents()).filter((event) => event.assignmentId !== undefined && quizIds.includes(event.assignmentId));
     const localStudentIds = new Set([...localAttempts.map((attempt) => attempt.learnerId), ...localEvents.map((event) => event.learnerId)]);
     for (const learnerId of localStudentIds) {
       const student = profilesById.get(learnerId);
