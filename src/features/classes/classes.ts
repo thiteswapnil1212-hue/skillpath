@@ -102,7 +102,13 @@ export async function listStudentClasses(): Promise<ClassRow[] | null> {
     .order("joined_at", { ascending: false });
   if (error) throw new Error(`Could not list your classes: ${error.message}`);
   return (data ?? [])
-    .map((row) => row.classes as Record<string, unknown> | null)
+    .map((row) => {
+      // Supabase types the joined relation as an array; at runtime a
+      // many-to-one join returns a single object (or null). Accept both.
+      const joined: unknown = row.classes;
+      const record = Array.isArray(joined) ? joined[0] : joined;
+      return record && typeof record === "object" ? (record as Record<string, unknown>) : null;
+    })
     .filter((row): row is Record<string, unknown> => row !== null)
     .map(toClassRow);
 }
