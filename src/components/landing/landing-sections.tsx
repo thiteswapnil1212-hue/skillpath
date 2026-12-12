@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Check, Clock3, GitBranch, Layers3, Sparkles } from "lucide-react";
+import { Check, GitBranch, Layers3, Sparkles } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/text-animation";
 import { LEARNING_MISSIONS } from "@/data/learning";
 import { SUPPORTED_CODE_LANGUAGES } from "@/features/code-execution/validation";
@@ -76,5 +76,6 @@ export function FeatureCard({ index, title, description }: { index: string; titl
 }
 
 export function RecommendationMeta() {
-  return <div className="mt-5 flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-[.13em] text-white/45"><span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1.5"><Clock3 size={12} /> 12 min</span><span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1.5"><Sparkles size={12} /> Starter</span><span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1.5"><Check size={12} /> Loops</span><ArrowRight className="ml-auto text-brand" size={16} /></div>;
+  const concepts = new Set(LEARNING_MISSIONS.map((mission) => mission.conceptId)).size;
+  return <div className="mt-5 flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-[.13em] text-white/45"><span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1.5"><Check size={12} /> {LEARNING_MISSIONS.length} missions</span><span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1.5"><Sparkles size={12} /> {concepts} concepts</span><span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1.5"><Layers3 size={12} /> {SUPPORTED_CODE_LANGUAGES.length} languages</span></div>;
 }
