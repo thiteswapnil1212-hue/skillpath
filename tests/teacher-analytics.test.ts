@@ -60,7 +60,7 @@ describe("teacher analytics", () => {
       events: [],
     }]);
 
-    const response = await GET();
+    const response = await GET(new Request("http://localhost/api/teacher/analytics"));
     const payload = await response.json();
 
     expect(response.status).toBe(200);
