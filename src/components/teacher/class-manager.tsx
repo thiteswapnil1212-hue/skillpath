@@ -13,7 +13,7 @@ export function ClassManager() {
   const [name, setName] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [members, setMembers] = useState<Record<string, ClassMember[]>>({});
-  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersLoadingId, setMembersLoadingId] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState("");
   const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState("");
@@ -62,7 +62,7 @@ export function ClassManager() {
     if (expandedId === classId) { setExpandedId(null); return; }
     setExpandedId(classId);
     if (members[classId]) return;
-    setMembersLoading(true);
+    setMembersLoadingId(classId);
     try {
       const response = await fetch(`/api/teacher/classes/${encodeURIComponent(classId)}/members`, { cache: "no-store" });
       const payload = await response.json() as ApiResponse<{ members: ClassMember[] }>;
@@ -71,7 +71,7 @@ export function ClassManager() {
     } catch (error) {
       setError(error instanceof Error ? error.message : "Members could not be loaded.");
     } finally {
-      setMembersLoading(false);
+      setMembersLoadingId(null);
     }
   }
 
@@ -115,11 +115,11 @@ export function ClassManager() {
                   <p className="mt-1 text-[11px] text-muted">Invite code: <code className="font-mono text-xs text-brand">{item.inviteCode}</code></p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => void copyInviteCode(item.inviteCode)} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">{copiedCode === item.inviteCode ? <Check size={13} /> : <Copy size={13} />}{copiedCode === item.inviteCode ? "Copied" : "Copy code"}</button>
-                  <button type="button" aria-expanded={expanded} onClick={() => void toggleMembers(item.id)} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-brand hover:border-brand">{expanded ? "Hide members" : "Members"}</button>
+                  <button type="button" onClick={() => void copyInviteCode(item.inviteCode)} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs font-semibold text-white/75 hover:border-brand">{copiedCode === item.inviteCode ? <Check size={13} /> : <Copy size={13} />}{copiedCode === item.inviteCode ? "Copied" : "Copy code"}</button>
+                  <button type="button" aria-expanded={expanded} onClick={() => void toggleMembers(item.id)} className="rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs font-semibold text-brand hover:border-brand">{expanded ? "Hide members" : "Members"}</button>
                 </div>
               </div>
-              {expanded && (membersLoading && !members[item.id] ? <p className="mt-3 text-xs text-muted">Loading members…</p> : classMembers.length === 0 ? <p className="mt-3 text-xs text-muted">No students have joined with this invite code yet.</p> : <ul className="mt-3 space-y-1">{classMembers.map((member) => <li key={member.learnerId} className="text-xs text-white/75">{member.learnerEmail ?? member.learnerId} <span className="text-white/40">· joined {new Date(member.joinedAt).toLocaleDateString()}</span></li>)}</ul>)}
+              {expanded && (membersLoadingId === item.id && !members[item.id] ? <p className="mt-3 text-xs text-muted">Loading members…</p> : classMembers.length === 0 ? <p className="mt-3 text-xs text-muted">No students have joined with this invite code yet.</p> : <ul className="mt-3 space-y-1">{classMembers.map((member) => <li key={member.learnerId} className="text-xs text-white/75">{member.learnerEmail ?? member.learnerId} <span className="text-white/40">· joined {new Date(member.joinedAt).toLocaleDateString()}</span></li>)}</ul>)}
             </div>;
           })}
         </div>
