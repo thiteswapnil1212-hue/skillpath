@@ -165,9 +165,9 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
                 : "Use your account email and password — or any email and password to explore the demo workspace."}
             </p>
 
-            <div className="mt-5 flex gap-2" role="tablist" aria-label="Sign in or create account">
-              <button type="button" role="tab" aria-selected={authMode === "signin"} onClick={() => { setAuthMode("signin"); setError(""); setInfo(""); }} className={`rounded-full px-4 py-2 text-xs font-bold ${authMode === "signin" ? "bg-brand text-[#171411]" : "border border-white/15 text-white/65 hover:text-ink"}`}>Sign in</button>
-              <button type="button" role="tab" aria-selected={authMode === "signup"} onClick={() => { setAuthMode("signup"); setError(""); setInfo(""); }} className={`rounded-full px-4 py-2 text-xs font-bold ${authMode === "signup" ? "bg-brand text-[#171411]" : "border border-white/15 text-white/65 hover:text-ink"}`}>Create account</button>
+            <div className="mt-5 flex gap-2" role="group" aria-label="Sign in or create account">
+              <button type="button" aria-pressed={authMode === "signin"} onClick={() => { setAuthMode("signin"); setError(""); setInfo(""); }} className={`rounded-full px-4 py-2.5 text-xs font-bold ${authMode === "signin" ? "bg-brand text-[#171411]" : "border border-white/15 text-white/65 hover:text-ink"}`}>Sign in</button>
+              <button type="button" aria-pressed={authMode === "signup"} onClick={() => { setAuthMode("signup"); setError(""); setInfo(""); }} className={`rounded-full px-4 py-2.5 text-xs font-bold ${authMode === "signup" ? "bg-brand text-[#171411]" : "border border-white/15 text-white/65 hover:text-ink"}`}>Create account</button>
             </div>
 
             {error && (
@@ -203,13 +203,13 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
                 </fieldset>
               )}
               <label className="block text-xs font-semibold text-white/75">
-                Email or name
+                Email
                 <span className="relative mt-2 block">
                   <Mail size={17} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/30" />
                   <input
-                    type="text"
+                    type="email"
                     name="email"
-                    autoComplete="username"
+                    autoComplete="email"
                     required
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
@@ -226,6 +226,7 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
                     name="password"
                     autoComplete={authMode === "signup" ? "new-password" : "current-password"}
                     required
+                    minLength={authMode === "signup" ? 8 : undefined}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     className="w-full rounded-xl border border-white/[.09] bg-black/25 py-3 pl-11 pr-12 text-sm text-ink outline-none transition placeholder:text-white/30 hover:border-white/20 focus:border-brand/70 focus:bg-black/35 focus:ring-4 focus:ring-brand/[.08]"
@@ -253,7 +254,7 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
             </p>
           </div>
         </section>
-        <p className="mt-4 text-center text-[10px] font-medium uppercase tracking-[.18em] text-white/25">SkillPath · Learn in motion</p>
+        <p className="mt-4 text-center text-[10px] font-medium uppercase tracking-[.18em] text-white/60">SkillPath · Learn in motion</p>
       </div>
     </>
   );
