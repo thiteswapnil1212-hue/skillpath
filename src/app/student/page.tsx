@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { PageIntro, PageLayout } from "@/components/layout/page-layout";
 import { MasteryList } from "@/components/student/mastery-list";
 import { requireWorkspaceRole } from "@/lib/auth/require-workspace-role";
@@ -11,7 +12,7 @@ export const metadata: Metadata = { title: "Student workspace" };
 export default async function StudentPage() {
   await requireWorkspaceRole("student");
   const session = await getStudentSession();
-  if (!session) return null;
+  if (!session) redirect("/login/student");
 
   return (
     <PageLayout>
