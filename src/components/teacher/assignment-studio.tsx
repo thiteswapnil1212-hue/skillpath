@@ -50,19 +50,11 @@ export function AssignmentStudio() {
   const [generationFailed, setGenerationFailed] = useState(false);
   const [localDrafted, setLocalDrafted] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
-  const questionsRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     if (!generatingPdf) return;
     const timer = window.setInterval(() => setGenerationSeconds((seconds) => seconds + 1), 1000);
     return () => window.clearInterval(timer);
   }, [generatingPdf]);
-
-  useEffect(() => {
-    if (questions.length > 0 && !generatingPdf) {
-      questionsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }, [questions.length, generatingPdf]);
 
   useEffect(() => {
     const toDraft = (question: GeneratedQuestion): DraftQuestion => ({
@@ -288,6 +280,48 @@ export function AssignmentStudio() {
     }
   }
 
+  async function unpublishAssignment(assignment: TeacherAssignment) {
+    try {
+      const response = await fetch("/api/teacher/assignments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: assignment.id,
+          topicId: assignment.topicId,
+          title: assignment.title,
+          subject: assignment.subject,
+          topic: assignment.topic,
+          instructions: assignment.content,
+          learningStage: assignment.learningStage ?? "diagnostic",
+          status: "draft",
+          classIds: assignment.classIds ?? [],
+          visualExplanation: assignment.visualExplanation ?? null,
+          questions: assignment.questions.map((question) => ({
+            id: question.id,
+            type: question.options && question.options.length > 1 ? "mcq" : "short-answer",
+            prompt: question.prompt,
+            ...(question.options && question.options.length > 1 ? { options: question.options } : {}),
+            correctAnswer: question.answer,
+            explanation: question.explanation ?? "Review the supporting source excerpt before using this answer.",
+            subject: assignment.subject,
+            topic: assignment.topic,
+            conceptId: question.conceptId ?? null,
+            difficulty: question.difficulty,
+            source: { documentId: question.sourceDocumentId ?? "manual-content", documentName: "Teacher notes", page: question.sourcePage ?? null, excerpt: question.source },
+            generationStatus: question.generationStatus ?? "needs-review",
+            reviewStatus: question.reviewStatus === "published" ? "reviewed" : question.reviewStatus ?? "draft",
+          })),
+        }),
+      });
+      const payload = await response.json() as ApiResponse<TeacherQuizSet>;
+      if (!response.ok || !payload.ok) throw new Error(payload.ok ? "The assignment could not be unpublished." : payload.error.message);
+      setAssignments((current) => current.map((item) => item.id === assignment.id ? { ...item, status: "draft" } : item));
+      showMessage(`"${assignment.title}" was unpublished and moved to drafts. Students can no longer see it.`);
+    } catch (error) {
+      showMessage(error instanceof Error ? error.message : "The assignment could not be unpublished.", true);
+    }
+  }
+
   function editDraft(assignment: TeacherAssignment) {
     setAssignmentId(assignment.id);
     setTopicId(assignment.topicId);
@@ -321,6 +355,10 @@ export function AssignmentStudio() {
   const canPublish = Boolean(title.trim() && subject.trim() && topic.trim())
     && validQuestionCount
     && approvedQuestionCount === questions.length;
+  const publishBlockers: string[] = [];
+  if (!title.trim() || !subject.trim() || !topic.trim()) publishBlockers.push("add a title, subject, and topic");
+  if (!validQuestionCount) publishBlockers.push(learningStage === "diagnostic" ? "use 4–5 questions for a diagnostic" : "use 6–7 questions for follow-up practice");
+  if (approvedQuestionCount !== questions.length) publishBlockers.push(`approve all questions (${approvedQuestionCount}/${questions.length} approved)`);
 
   return (
     <div className="space-y-5">
@@ -336,6 +374,8 @@ export function AssignmentStudio() {
           </div>
           <span className="inline-flex w-fit items-center rounded-full border border-white/10 bg-white/[.03] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.12em] text-white/45">Teacher approval required</span>
         </div>
+
+        {message && <p role={messageError || generationFailed ? "alert" : "status"} aria-live={messageError || generationFailed ? "assertive" : "polite"} className={`mt-4 text-xs leading-5 ${messageError || generationFailed ? "text-[#ffb3aa]" : "text-muted"}`}>{message}</p>}
 
         <input ref={fileInputRef} type="file" multiple accept=".pdf,.pptx,.txt,.md,.markdown,.csv,.js,.jsx,.ts,.tsx,.py,.java,.c,.cc,.cpp,.cs,.go,.rs,.rb,.php,.html,.css,.json,.sql" className="sr-only" onChange={(event) => void handleContentFiles(event)} />
         <div
@@ -417,7 +457,7 @@ export function AssignmentStudio() {
                 {generationPreference === "ollama" ? "Local Ollama is reading your notes and writing questions." : generationPreference === "gemini" ? "Gemini is reading your notes and writing questions." : "The selected AI provider is reading your notes and writing questions."}
                 {" "}This can take longer for large files.
               </p>
-              <p className="mt-2 text-[11px] text-brand">{generationSeconds < 5 ? "Preparing document…" : generationPreference === "auto" && generationSeconds >= 20 && generationSeconds < 30 ? "Gemini has a 25-second limit before automatic mode tries local Ollama." : generationPreference === "auto" && generationSeconds >= 30 ? "Generating with the selected provider or its automatic fallback…" : generationPreference === "gemini" && generationSeconds >= 20 ? "Gemini is still generating (25-second limit)…" : generationPreference === "ollama" && generationSeconds >= 35 ? "Local Ollama is finishing (45-second default limit)…" : generationSeconds < 20 ? "Sending notes to the selected AI…" : "Writing and checking questions…"}</p>
+              <p className="mt-2 text-[11px] text-brand">{generationSeconds < 5 ? "Preparing document…" : generationPreference === "auto" && generationSeconds >= 20 && generationSeconds < 30 ? "Gemini is taking a while — automatic mode will try local Ollama if it does not finish." : generationPreference === "auto" && generationSeconds >= 30 ? "Generating with the selected provider or its automatic fallback…" : generationPreference === "gemini" && generationSeconds >= 20 ? "Gemini is still generating…" : generationPreference === "ollama" && generationSeconds >= 35 ? "Local Ollama is still generating…" : generationSeconds < 20 ? "Sending notes to the selected AI…" : "Writing and checking questions…"}</p>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="generation-progress h-full w-1/3 rounded-full bg-brand" /></div>
             </div>
             <span className="shrink-0 text-xs tabular-nums text-muted">{Math.floor(generationSeconds / 60)}:{String(generationSeconds % 60).padStart(2, "0")}</span>
@@ -427,18 +467,18 @@ export function AssignmentStudio() {
 
         {questions.length > 0 && <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-4">
           <span className="text-xs font-semibold text-emerald-300">{questions.length} question drafts are ready</span>
-          <button type="button" onClick={personalizeQuestions} className="inline-flex items-center gap-2 border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand"><WandSparkles size={14} /> Personalize questions</button>
+          <button type="button" onClick={personalizeQuestions} className="inline-flex items-center gap-2 border border-[var(--line)] px-3 py-2.5 text-xs font-semibold text-white/75 hover:border-brand"><WandSparkles size={14} /> Personalize questions</button>
         </div>}
 
         {questions.length > 0 && (
-          <div ref={questionsRef} id="generated-questions" className="mt-6 scroll-mt-6 space-y-4">
+          <div id="generated-questions" className="mt-6 scroll-mt-6 space-y-4">
             <div className="border-b border-white/10 pb-3"><div className="flex flex-wrap items-center gap-3"><h3 className="text-lg font-bold text-ink">Generated question drafts</h3>{localDrafted && <span className="rounded-full border border-brand/30 bg-brand/[.06] px-2.5 py-1 text-[10px] font-bold text-brand">Drafted locally — no AI</span>}</div><p className="mt-1 text-xs text-muted">Add the assignment details below after reviewing the questions.</p></div>
             {questions.map((question, index) => (
               <div key={question.id} style={{ animationDelay: `${Math.min(index * 70, 490)}ms` }} className="question-arrive border border-[var(--line)] bg-[#111518] p-4 sm:p-5">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <h3 className="text-sm font-bold text-ink">Question {index + 1}</h3>
                   <label className="sr-only" htmlFor={`difficulty-${question.id}`}>Question {index + 1} difficulty</label>
-                  <select id={`difficulty-${question.id}`} value={question.difficulty} onChange={(event) => updateQuestion(question.id, { difficulty: event.target.value as QuestionDifficulty })} className="border border-[var(--line)] bg-[#0b0d0f] px-2 py-2 text-xs text-ink">
+                  <select id={`difficulty-${question.id}`} value={question.difficulty} onChange={(event) => updateQuestion(question.id, { difficulty: event.target.value as QuestionDifficulty })} className="border border-[var(--line)] bg-[#0b0d0f] px-2 py-2.5 text-xs text-ink">
                     {difficultyOptions.map((difficulty) => <option key={difficulty} value={difficulty}>{difficulty}</option>)}
                   </select>
                 </div>
@@ -457,7 +497,7 @@ export function AssignmentStudio() {
                 <p className="mt-3 border-l-2 border-brand/50 pl-3 text-xs leading-5 text-muted"><strong className="text-white/70">Source:</strong> {question.source}</p>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
                   <span className={`text-[10px] font-bold uppercase tracking-[.1em] ${question.reviewStatus === "reviewed" ? "text-emerald-300" : question.generationStatus === "needs-review" ? "text-amber-300" : "text-white/55"}`}>{question.reviewStatus === "reviewed" ? "Teacher approved" : question.generationStatus === "needs-review" ? "Needs careful review" : "Awaiting teacher approval"}</span>
-                  {question.reviewStatus !== "reviewed" && <button type="button" onClick={() => approveQuestion(question.id)} className="border border-brand/40 px-3 py-2 text-[11px] font-semibold text-brand hover:bg-brand/10">Approve question</button>}
+                  {question.reviewStatus !== "reviewed" && <button type="button" onClick={() => approveQuestion(question.id)} className="border border-brand/40 px-3 py-2.5 text-[11px] font-semibold text-brand hover:bg-brand/10">Approve question</button>}
                 </div>
               </div>
             ))}
@@ -488,11 +528,11 @@ export function AssignmentStudio() {
               <button type="button" onClick={() => saveAssignment("draft")} className="inline-flex items-center gap-2 border border-[var(--line)] px-4 py-3 text-sm font-semibold text-ink hover:border-brand"><Check size={15} /> Save draft</button>
               <button type="button" onClick={() => saveAssignment("published")} disabled={!canPublish} className="inline-flex items-center gap-2 bg-brand px-4 py-3 text-sm font-bold text-[#171411] hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-45"><Send size={15} /> Publish approved questions</button>
             </div>
+            {!canPublish && <p className="text-[11px] leading-5 text-muted">To publish: {publishBlockers.join(" · ")}.</p>}
             <p className="text-[11px] leading-5 text-muted">Check each question against its source excerpt, confirm the answer and choices, then approve it. Editing a question removes its approval.</p>
           </div>
         )}
 
-        {message && <p role={messageError || generationFailed ? "alert" : "status"} aria-live={messageError || generationFailed ? "assertive" : "polite"} className={`mt-4 text-xs leading-5 ${messageError || generationFailed ? "text-[#ffb3aa]" : "text-muted"}`}>{message}</p>}
         <p className="mt-5 border-t border-[var(--line)] pt-4 text-[11px] leading-5 text-muted">Saved assignments are loaded from the connected workspace. Nothing is shown until it has been saved.</p>
       </SectionCard>
 
@@ -506,7 +546,7 @@ export function AssignmentStudio() {
         </div>
         {published.length === 0 ? <p className="mt-5 border-t border-[var(--line)] pt-4 text-sm text-muted">Nothing published yet.</p> : (
           <div className="mt-4 divide-y divide-[var(--line)]">
-            {published.map((assignment) => <div key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-2"><div><h3 className="text-sm font-semibold text-ink">{assignment.title}</h3><p className="mt-1 text-xs text-muted">{assignment.subject} · {assignment.topic} · {assignment.questions.length} questions</p></div><span className="border border-[#526c55] px-2.5 py-1 text-[10px] font-bold uppercase text-[#a9d9ad]">Published</span></div>)}
+            {published.map((assignment) => <div key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-2"><div><h3 className="text-sm font-semibold text-ink">{assignment.title}</h3><p className="mt-1 text-xs text-muted">{assignment.subject} · {assignment.topic} · {assignment.questions.length} questions</p></div><div className="flex items-center gap-2"><span className="border border-[#526c55] px-2.5 py-1 text-[10px] font-bold uppercase text-[#a9d9ad]">Published</span><button type="button" onClick={() => editDraft(assignment)} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">Edit</button><button type="button" onClick={() => void unpublishAssignment(assignment)} className="rounded-lg border border-[#b35c53]/50 px-3 py-2 text-xs font-semibold text-[#ffb3aa] hover:bg-[#b35c53]/10">Unpublish</button></div></div>)}
           </div>
         )}
         {assignments.some((assignment) => assignment.status === "draft") && <div className="mt-4 border-t border-[var(--line)] pt-4"><h3 className="text-xs font-bold uppercase tracking-[.12em] text-muted">Saved drafts</h3><div className="mt-2 space-y-2">{assignments.filter((assignment) => assignment.status === "draft").map((assignment) => <button key={assignment.id} type="button" onClick={() => editDraft(assignment)} className="block text-left text-sm font-semibold text-brand hover:text-brand-dark">Edit {assignment.title}</button>)}</div></div>}
