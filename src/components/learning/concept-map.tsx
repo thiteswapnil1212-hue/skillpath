@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { LockKeyhole } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import type { Concept, ConceptId } from "@/types/domain";
 import { isConceptEligible } from "@/features/adaptive-learning";
@@ -25,6 +25,7 @@ function edgePath(from: Point, to: Point) {
 
 export function ConceptMap({ concepts, mastery }: { concepts: readonly Concept[]; mastery: Record<ConceptId, number> }) {
   const router = useRouter();
+  const reduceMotion = useReducedMotion();
   const [active, setActive] = useState<ConceptId | null>(null);
   const unlocked = useMemo(() => Object.fromEntries(concepts.map((concept) => [concept.id, isConceptEligible(concept.id, mastery)])), [concepts, mastery]);
   const frontier = concepts.filter((concept) => unlocked[concept.id]).sort((a, b) => (mastery[a.id] ?? 0) - (mastery[b.id] ?? 0))[0]?.id;
@@ -65,7 +66,7 @@ export function ConceptMap({ concepts, mastery }: { concepts: readonly Concept[]
         const isFrontier = frontier === concept.id;
         const isActive = active === concept.id;
         return <g key={concept.id} transform={`translate(${point.x}, ${point.y})`} className="cursor-pointer" role="button" tabIndex={0} aria-label={`${concept.title}, ${locked ? "locked" : `${percent}% mastery`}`} onClick={() => openConcept(concept.id)} onFocus={() => setActive(concept.id)} onBlur={() => setActive(null)} onMouseEnter={() => setActive(concept.id)} onMouseLeave={() => setActive(null)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openConcept(concept.id); } }}>
-          <motion.circle r="46" fill={locked ? "#111518" : "#151b1e"} stroke={isActive ? "rgba(255,255,255,.65)" : "rgba(255,255,255,.08)"} strokeWidth="1" animate={isFrontier ? { scale: [1, 1.06, 1], opacity: [0.92, 1, 0.92] } : undefined} transition={isFrontier ? { duration: 2.2, repeat: Infinity, ease: "easeInOut" } : undefined} />
+          <motion.circle r="46" fill={locked ? "#111518" : "#151b1e"} stroke={isActive ? "rgba(255,255,255,.65)" : "rgba(255,255,255,.08)"} strokeWidth="1" animate={isFrontier && !reduceMotion ? { scale: [1, 1.06, 1], opacity: [0.92, 1, 0.92] } : undefined} transition={isFrontier && !reduceMotion ? { duration: 2.2, repeat: Infinity, ease: "easeInOut" } : undefined} />
           <circle r="34" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="5" />
           <motion.circle r="34" fill="none" stroke={locked ? "rgba(255,255,255,.22)" : percent >= 65 ? "#e8b96a" : "#b58c4a"} strokeWidth="5" strokeLinecap="round" strokeDasharray={circumference} initial={{ strokeDashoffset: circumference }} animate={{ strokeDashoffset: locked ? circumference : circumference * (1 - percent / 100) }} transition={{ duration: 0.9, delay: index * 0.1, type: "spring", stiffness: 120, damping: 20 }} transform="rotate(-90)" />
           {locked ? <foreignObject x="-12" y="-12" width="24" height="24"><div className="grid size-6 place-items-center text-white/45"><LockKeyhole size={15} /></div></foreignObject> : <text textAnchor="middle" dominantBaseline="central" className="fill-white text-[12px] font-semibold">{percent}%</text>}
