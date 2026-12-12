@@ -34,8 +34,24 @@ function captureFirst(sourceCode: string, patterns: readonly RegExp[]): string |
   return undefined;
 }
 
+// Pick the return that carries the built-up value. An early guard return
+// such as `return -1` (factorial's negative case) must not shadow the final
+// accumulator return (`return result`), so prefer the first return whose
+// expression starts with an identifier; literal keywords do not count.
+function pickReturnExpression(sourceCode: string): string | undefined {
+  const expressions = [...sourceCode.matchAll(/\breturn\s+([^;\n}]+)/g)]
+    .map((match) => match[1].trim())
+    .filter(Boolean);
+  const literalKeywords = new Set(["true", "false", "null", "undefined", "None", "True", "False"]);
+  const identifierReturn = expressions.find((expression) => {
+    const head = expression.match(/^[A-Za-z_$][\w$]*/)?.[0];
+    return head !== undefined && !literalKeywords.has(head);
+  });
+  return identifierReturn ?? expressions[0];
+}
+
 function getReturnContext(sourceCode: string): VivaReturnContext | null {
-  const returnExpression = captureFirst(sourceCode, [/\breturn\s+([^;\n}]+)/]);
+  const returnExpression = pickReturnExpression(sourceCode);
   const inputName = captureFirst(sourceCode, [
     /\bfunction\s+[A-Za-z_$][\w$]*\s*\(\s*([A-Za-z_$][\w$]*)/,
     /\bdef\s+[A-Za-z_]\w*\s*\(\s*([A-Za-z_]\w*)/,
