@@ -147,6 +147,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   const [vivaAnswers, setVivaAnswers] = useState<Record<string, string>>({});
   const [vivaEvaluations, setVivaEvaluations] = useState<VivaEvaluation[]>([]);
   const [vivaUnderstandingScore, setVivaUnderstandingScore] = useState<number | null>(null);
+  const [vivaMasteryCounted, setVivaMasteryCounted] = useState<boolean | null>(null);
   const [vivaMessage, setVivaMessage] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [timeline, setTimeline] = useState<SessionEvent[]>([]);
@@ -282,7 +283,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     setVivaQuestions([]);
     setVivaAnswers({});
     setVivaEvaluations([]);
-    setVivaUnderstandingScore(null);
+    setVivaUnderstandingScore(null); setVivaMasteryCounted(null);
     setVivaMessage("");
     setErrorCode(undefined);
     setMessage(nextLanguage === "python"
@@ -301,7 +302,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     setVivaQuestions([]);
     setVivaAnswers({});
     setVivaEvaluations([]);
-    setVivaUnderstandingScore(null);
+    setVivaUnderstandingScore(null); setVivaMasteryCounted(null);
     setVivaMessage("");
   }
 
@@ -315,7 +316,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
       setVivaQuestions([]);
       setVivaAnswers({});
       setVivaEvaluations([]);
-      setVivaUnderstandingScore(null);
+      setVivaUnderstandingScore(null); setVivaMasteryCounted(null);
       setVivaMessage("");
     }
     setPending(true);
@@ -488,7 +489,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     setPending(true);
     setVivaMessage("Evaluating your explanations locally…");
     setVivaEvaluations([]);
-    setVivaUnderstandingScore(null);
+    setVivaUnderstandingScore(null); setVivaMasteryCounted(null);
     try {
       const evaluations = evaluateVivaAnswers(sourceCode, vivaQuestions.map((question) => ({
         questionId: question.id,
@@ -502,6 +503,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
       localPythonMastery.current = update.mastery;
       setVivaEvaluations(evaluations);
       setVivaUnderstandingScore(update.understandingScore);
+      setVivaMasteryCounted(update.masteryCounted);
       void postLearningEvent("viva_completed", (MISSION_CONCEPTS[activeMissionId] ?? ["loops"])[0], {
         missionId: activeMissionId,
         understandingScore: Math.round(update.understandingScore * 100) / 100,
@@ -543,7 +545,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         </div>}
         {vivaQuestions.length > 0 && <section aria-labelledby="viva-heading" className="mt-5 border-t border-white/10 pt-4">
           <h3 id="viva-heading" className="text-sm font-bold text-white/90">Now explain your solution</h3>
-          <p className="mt-1 text-[11px] leading-5 text-white/55">{vivaQuestions.length === 3 ? "Questions are based on the identifiers and loop in your submitted code. Your answers are evaluated locally with a heuristic, not an LLM." : "Questions are based on what your function returns and collects. Your answers are evaluated locally with a heuristic, not an LLM."}</p>
+          <p className="mt-1 text-[11px] leading-5 text-white/55">{vivaQuestions.length === 3 ? "Questions are based on the identifiers and loop in your submitted code. Your answers are evaluated locally with a heuristic, not an LLM." : vivaQuestions[0]?.id === "base-case" ? "Your solution calls itself, so these questions focus on the base case and the recursive step. Your answers are evaluated locally with a heuristic, not an LLM." : "Questions are based on what your function returns and collects. Your answers are evaluated locally with a heuristic, not an LLM."}</p>
           <form onSubmit={(formEvent) => void evaluateViva(formEvent)} className="mt-3 space-y-4">
             {vivaQuestions.map((question, index) => {
               const evaluation = vivaEvaluations.find((item) => item.questionId === question.id);
@@ -564,9 +566,9 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
             })}
             {vivaEvaluations.length === 0 && <button type="submit" disabled={pending || vivaQuestions.some((question) => !vivaAnswers[question.id]?.trim())} className="rounded-lg bg-brand px-3 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Evaluate explanations</button>}
           </form>
-          {vivaEvaluations.length > 0 && <button type="button" onClick={() => { setVivaAnswers({}); setVivaEvaluations([]); setVivaUnderstandingScore(null); setVivaMessage("Answers cleared — explain the solution again. Mastery was already counted for this mission, so it will not change."); }} className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs font-semibold text-white/75 hover:border-brand">Answer again</button>}
+          {vivaEvaluations.length > 0 && <button type="button" onClick={() => { setVivaAnswers({}); setVivaEvaluations([]); setVivaUnderstandingScore(null); setVivaMasteryCounted(null); setVivaMessage("Answers cleared — explain the solution again. Mastery was already counted for this mission, so it will not change."); }} className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs font-semibold text-white/75 hover:border-brand">Answer again</button>}
           {vivaMessage && <p role="status" aria-live="polite" className="mt-3 text-xs leading-5 text-[#e8bd64]">{vivaMessage}</p>}
-          {vivaUnderstandingScore !== null && <p className="mt-2 text-xs font-semibold text-white/75">Understanding score: {Math.round(vivaUnderstandingScore * 100)}% · {conceptTitle((MISSION_CONCEPTS[activeMissionId] ?? ["loops"])[0])} mastery updated</p>}
+          {vivaUnderstandingScore !== null && <p className="mt-2 text-xs font-semibold text-white/75">Understanding score: {Math.round(vivaUnderstandingScore * 100)}% · {vivaMasteryCounted ? `${conceptTitle((MISSION_CONCEPTS[activeMissionId] ?? ["loops"])[0])} mastery updated` : "mastery already counted for this mission, not updated again"}</p>}
         </section>}
         {vivaQuestions.length === 0 && vivaMessage && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{vivaMessage}</p>}
         {execution?.output !== undefined && (execution.output.length > 0
