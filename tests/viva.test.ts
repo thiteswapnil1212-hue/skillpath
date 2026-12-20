@@ -426,3 +426,99 @@ describe("JavaScript and TypeScript loop viva", () => {
     expect(questions[2].prompt).toContain("`counted`");
   });
 });
+
+describe("generic viva scoring and recursive solutions", () => {
+  const pythonRecursiveFactorial = `def factorial(n):
+    if n < 0:
+        return -1
+    if n <= 1:
+        return 1
+    return n * factorial(n - 1)`;
+
+  const jsRecursiveFactorial = `function factorial(n) {
+  if (n < 0) {
+    return -1;
+  }
+  if (n <= 1) {
+    return 1;
+  }
+  return n * factorial(n - 1);
+}`;
+
+  it("asks base-case and recursive-step questions for a Python recursive factorial", () => {
+    const viva = prepareGenericVivaForSubmit(pythonRecursiveFactorial);
+
+    expect(viva.questions.map((question) => question.id)).toEqual(["base-case", "recursive-step"]);
+    expect(viva.questions[0].prompt).toContain("`return 1`");
+    expect(viva.questions[1].prompt).toContain("`return n * factorial(n - 1)`");
+    expect(viva.questions[1].prompt).toContain("`factorial(...)`");
+    expect(viva.message).toContain("for reflection");
+  });
+
+  it("asks base-case and recursive-step questions for a JavaScript recursive factorial", () => {
+    const viva = prepareGenericVivaForSubmit(jsRecursiveFactorial);
+
+    expect(viva.questions.map((question) => question.id)).toEqual(["base-case", "recursive-step"]);
+    expect(viva.questions[0].prompt).toContain("`return 1`");
+    expect(viva.questions[1].prompt).toContain("`factorial(...)`");
+  });
+
+  it("asks recursive questions for a ternary recursive return with no separate base return", () => {
+    const viva = prepareGenericVivaForSubmit(`function factorial(n) {
+  return n <= 1 ? 1 : n * factorial(n - 1);
+}`);
+
+    expect(viva.questions.map((question) => question.id)).toEqual(["base-case", "recursive-step"]);
+    expect(viva.questions[0].prompt).toContain("Which input stops the recursion");
+  });
+
+  it("scores generic return and collection answers for an accumulator solution", () => {
+    const pythonFactorial = `def factorial(n):
+    if n < 0:
+        return -1
+    result = 1
+    for i in range(2, n + 1):
+        result *= i
+    return result`;
+    const evaluations = evaluateVivaAnswers(pythonFactorial, [
+      { questionId: "return-path", answer: "It returns result, the finished factorial value, to the caller." },
+      { questionId: "accumulator-role", answer: "result holds the running product and keeps building up each multiplication." },
+    ]);
+
+    expect(evaluations.map((evaluation) => evaluation.score)).toEqual([1, 1]);
+    expect(evaluations.every((evaluation) => evaluation.evaluatedBy === "heuristic")).toBe(true);
+    expect(evaluations[0].feedback).toContain("`return result`");
+    expect(evaluations[1].feedback).toContain("`result`");
+  });
+
+  it("gives low generic scores and corrective feedback for vague answers", () => {
+    const evaluations = evaluateVivaAnswers(jsRecursiveFactorial, [
+      { questionId: "base-case", answer: "It just works." },
+      { questionId: "recursive-step", answer: "The function is useful." },
+    ]);
+
+    expect(evaluations.map((evaluation) => evaluation.score)).toEqual([0, 0]);
+    expect(evaluations[0].feedback).toContain("`return 1`");
+    expect(evaluations[1].feedback).toContain("`factorial(...)`");
+  });
+
+  it("scores base-case and recursive-step answers for a recursive solution", () => {
+    const evaluations = evaluateVivaAnswers(pythonRecursiveFactorial, [
+      { questionId: "base-case", answer: "When n reaches 1 or below, the recursion stops and returns 1." },
+      { questionId: "recursive-step", answer: "factorial(n - 1) returns the smaller factorial, and the code multiplies it by n to build the result." },
+    ]);
+
+    expect(evaluations.map((evaluation) => evaluation.score)).toEqual([1, 1]);
+    expect(evaluations.every((evaluation) => evaluation.evaluatedBy === "heuristic")).toBe(true);
+  });
+
+  it("still returns no questions and refuses scoring for unidentifiable code", () => {
+    const viva = prepareGenericVivaForSubmit("x = 1");
+
+    expect(viva.questions).toEqual([]);
+    expect(() => evaluateVivaAnswers("x = 1", [
+      { questionId: "return-path", answer: "It returns the value." },
+      { questionId: "accumulator-role", answer: "It holds the result." },
+    ])).toThrow(TypeError);
+  });
+});
