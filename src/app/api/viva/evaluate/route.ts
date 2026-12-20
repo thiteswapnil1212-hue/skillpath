@@ -8,7 +8,7 @@ import {
 import { evaluateVivaAnswers, updateVivaMastery } from "@/features/viva/viva";
 import { apiFailure, apiSuccess } from "@/types/api";
 import type { ConceptMastery, VivaEvaluation } from "@/types/domain";
-import { generateVivaQuestions } from "@/features/viva/viva";
+import { generateGenericVivaQuestions, generateVivaQuestions } from "@/features/viva/viva";
 import { readBoundedJson } from "@/features/code-execution/handler";
 import { validateCodeExecutionRequest } from "@/features/code-execution/validation";
 import { persistenceErrorDetails } from "@/lib/persistence";
@@ -17,7 +17,13 @@ interface VivaEvaluateRequest {
   language: "typescript" | "javascript" | "python";
   sourceCode: string;
   answers: { questionId: string; answer: string }[];
+  // Claim key for the once-per-mission mastery count. The countDown
+  // mission keeps its historical "countdown" key so attempts counted
+  // before per-mission keys existed are not counted again.
+  missionId: string;
 }
+
+const MISSION_ID_PATTERN = /^[a-z0-9-]{1,64}$/;
 
 function parseVivaRequest(value: unknown): VivaEvaluateRequest | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -26,7 +32,9 @@ function parseVivaRequest(value: unknown): VivaEvaluateRequest | null {
     language: candidate.language,
     sourceCode: candidate.sourceCode,
   });
-  if (!source.ok || !Array.isArray(candidate.answers) || candidate.answers.length !== 3) return null;
+  if (!source.ok || !Array.isArray(candidate.answers) || (candidate.answers.length !== 2 && candidate.answers.length !== 3)) return null;
+  if (candidate.missionId !== undefined
+    && (typeof candidate.missionId !== "string" || !MISSION_ID_PATTERN.test(candidate.missionId))) return null;
   if (!candidate.answers.every((answer) => {
     if (!answer || typeof answer !== "object" || Array.isArray(answer)) return false;
     const item = answer as Record<string, unknown>;
@@ -35,8 +43,13 @@ function parseVivaRequest(value: unknown): VivaEvaluateRequest | null {
       && item.answer.trim().length > 0
       && item.answer.length <= 2_000;
   })) return null;
-  const questions = generateVivaQuestions(source.data.sourceCode);
-  if (questions.length !== 3) return null;
+  // 3 answers score the countDown viva; 2 answers score the generic
+  // reflection pair (return/collection, or base-case/recursive-step).
+  // Question ids must match the set generated from the submitted source.
+  const questions = candidate.answers.length === 3
+    ? generateVivaQuestions(source.data.sourceCode)
+    : generateGenericVivaQuestions(source.data.sourceCode);
+  if (questions.length !== candidate.answers.length) return null;
   const expectedQuestionIds = new Set(questions.map((question) => question.id));
   const receivedQuestionIds = candidate.answers.map((answer) => (answer as Record<string, unknown>).questionId);
   if (
@@ -44,10 +57,12 @@ function parseVivaRequest(value: unknown): VivaEvaluateRequest | null {
     || receivedQuestionIds.some((questionId) => typeof questionId !== "string" || !expectedQuestionIds.has(questionId))
   ) return null;
 
+  const requestedMissionId = candidate.missionId as string | undefined;
   return {
     language: source.data.language,
     sourceCode: source.data.sourceCode,
     answers: candidate.answers as VivaEvaluateRequest["answers"],
+    missionId: !requestedMissionId || requestedMissionId === "loop-count" ? "countdown" : requestedMissionId,
   };
 }
 
@@ -81,7 +96,7 @@ export async function POST(request: Request): Promise<Response> {
 
   let claimed: boolean;
   try {
-    claimed = await claimVivaAttemptOnce(learnerId, "countdown");
+    claimed = await claimVivaAttemptOnce(learnerId, input.missionId);
   } catch (error) {
     console.error("Could not record viva attempt.", error);
     const failure = persistenceErrorDetails(error, "MASTERY_PERSISTENCE_FAILED", "Viva answers were evaluated, but the counted attempt could not be recorded.");
@@ -92,7 +107,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!claimed) {
     return Response.json(apiSuccess({
       ...update,
-      message: "This learner's viva attempt for the countdown mission was already counted; mastery was not updated again.",
+      message: `This learner's viva attempt for the ${input.missionId} mission was already counted; mastery was not updated again.`,
       evaluations,
     }));
   }
@@ -102,7 +117,7 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) {
     console.error("Could not save mastery for viva evaluation.", error);
     try {
-      await releaseVivaAttemptClaim(learnerId, "countdown");
+      await releaseVivaAttemptClaim(learnerId, input.missionId);
     } catch (releaseError) {
       console.error("Could not release the failed viva attempt claim.", releaseError);
     }
