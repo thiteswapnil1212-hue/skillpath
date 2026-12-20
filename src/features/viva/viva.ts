@@ -95,6 +95,65 @@ function buildGenericQuestions(returnContext: VivaReturnContext): VivaQuestion[]
   ];
 }
 
+interface RecursiveContext {
+  functionName: string;
+  recursiveExpression: string;
+  baseExpression?: string;
+}
+
+// A purely recursive solution has no loop and often no collection, so the
+// return/collection pair cannot describe it. Identify the self-call in a
+// return expression and the non-recursive return that stops it, so the
+// questions can ask about the base case and the recursive step instead.
+function getRecursiveContext(sourceCode: string): RecursiveContext | null {
+  const functionName = captureFirst(sourceCode, [
+    /\bfunction\s+([A-Za-z_$][\w$]*)\s*\(/,
+    /\bdef\s+([A-Za-z_]\w*)\s*\(/,
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(/,
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?[A-Za-z_$][\w$]*\s*=>/,
+  ]);
+  if (!functionName) return null;
+  const expressions = [...sourceCode.matchAll(/\breturn\s+([^;\n}]+)/g)]
+    .map((match) => match[1].trim())
+    .filter(Boolean);
+  const callPattern = new RegExp(`\\b${functionName}\\s*\\(`);
+  const recursiveExpression = expressions.find((expression) => callPattern.test(expression));
+  if (!recursiveExpression) return null;
+  // The last non-recursive return is the base case; earlier ones are
+  // usually input guards such as factorial's `return -1`.
+  const baseExpression = expressions.filter((expression) => !callPattern.test(expression)).at(-1);
+  return { functionName, recursiveExpression, baseExpression };
+}
+
+function buildRecursiveQuestions(context: RecursiveContext): VivaQuestion[] {
+  const basePrompt = context.baseExpression
+    ? `Your function calls itself. What does the \`return ${context.baseExpression}\` path do, and when does the recursion stop?`
+    : `Your function calls itself in \`return ${context.recursiveExpression}\`. Which input stops the recursion, and what is returned then?`;
+  return [
+    {
+      id: "base-case",
+      prompt: basePrompt,
+      conceptId: "loops",
+    },
+    {
+      id: "recursive-step",
+      prompt: `In \`return ${context.recursiveExpression}\`, what does the recursive \`${context.functionName}(...)\` call give back, and how does your code combine it into the final answer?`,
+      conceptId: "loops",
+    },
+  ];
+}
+
+// The 2-question generic viva for any mission: recursive shapes get
+// base-case/recursive-step questions, everything else gets the
+// return/collection pair. Returns [] when neither can be identified.
+export function generateGenericVivaQuestions(sourceCode: string): VivaQuestion[] {
+  const recursive = getRecursiveContext(sourceCode);
+  if (recursive) return buildRecursiveQuestions(recursive);
+  const returnContext = getReturnContext(sourceCode);
+  if (!returnContext) return [];
+  return buildGenericQuestions(returnContext);
+}
+
 export function generateVivaQuestions(sourceCode: string): VivaQuestion[] {
   const context = getQuestionContext(sourceCode);
   if (context) {
@@ -117,15 +176,10 @@ export function generateVivaQuestions(sourceCode: string): VivaQuestion[] {
     ];
   }
 
-  // Fallback: no loop could be identified, but the function returns a
-  // collection. Ask about the return path and the collection instead of
-  // staying silent — the student still gets a viva to answer.
-  // NOTE: /api/viva/evaluate only accepts exactly 3 answers, so these 2
-  // fallback questions are display-only until that route accepts
-  // 2-question vivas (follow-up, not part of this change).
-  const returnContext = getReturnContext(sourceCode);
-  if (!returnContext) return [];
-  return buildGenericQuestions(returnContext);
+  // Fallback: no loop could be identified. Ask the generic pair instead
+  // of staying silent — return/collection questions, or base-case and
+  // recursive-step questions for a recursive solution.
+  return generateGenericVivaQuestions(sourceCode);
 }
 
 export function prepareVivaForSubmit(sourceCode: string): { questions: VivaQuestion[]; message: string } {
@@ -134,7 +188,9 @@ export function prepareVivaForSubmit(sourceCode: string): { questions: VivaQuest
   if (questions.length > 0) {
     return {
       questions,
-      message: "We could not identify the loop in your code, so these questions focus on what your function returns and collects.",
+      message: questions[0].id === "base-case"
+        ? "Your solution calls itself instead of looping, so these questions focus on the base case and the recursive step."
+        : "We could not identify the loop in your code, so these questions focus on what your function returns and collects.",
     };
   }
   return {
@@ -145,21 +201,23 @@ export function prepareVivaForSubmit(sourceCode: string): { questions: VivaQuest
 
 // Generic reflection questions for missions whose viva is not the
 // countDown-specific 3-question set. The questions are the same generic
-// return/collection pair as the no-loop fallback — no per-mission wording.
-// NOTE: /api/viva/evaluate only accepts exactly 3 answers, and the arena
-// only scores 3-question vivas, so these 2 questions are display-only
-// reflection until that route accepts 2-question vivas (parked follow-up).
+// pair as the no-loop fallback — return/collection, or base-case and
+// recursive-step for recursive solutions. No per-mission wording. These
+// 2 questions are scored by the same heuristic as the 3-question viva,
+// locally or through /api/viva/evaluate.
 export function prepareGenericVivaForSubmit(sourceCode: string): { questions: VivaQuestion[]; message: string } {
-  const returnContext = getReturnContext(sourceCode);
-  if (!returnContext) {
+  const questions = generateGenericVivaQuestions(sourceCode);
+  if (questions.length === 0) {
     return {
       questions: [],
       message: "Could not identify the return path and collection in your code to generate explanation questions.",
     };
   }
   return {
-    questions: buildGenericQuestions(returnContext),
-    message: "These questions focus on what your function returns and collects. They are for reflection — viva scoring is available for “Count it down” for now.",
+    questions,
+    message: questions[0].id === "base-case"
+      ? "Your solution calls itself, so these questions focus on the base case and the recursive step. They are for reflection — answer them to get heuristic feedback."
+      : "These questions focus on what your function returns and collects. They are for reflection — answer them to get heuristic feedback.",
   };
 }
 
@@ -197,7 +255,97 @@ function isAccumulatorRoleExplained(answer: string, collectionName: string): boo
   return namesCollection && describesRole && describesSequence;
 }
 
+function isGenericReturnPathExplained(answer: string, collectionName: string): boolean {
+  const normalized = normalizeAnswer(answer);
+  const describesReturn = /\b(?:return|returns|returned|produce|produces|give|gives|yield|yields|result|answer|value)\b/.test(normalized);
+  const namesValue = normalized.includes(collectionName.toLowerCase())
+    || /\b(?:result|answer|value|collection|list|array|total|count|sum)\b/.test(normalized);
+  return describesReturn && namesValue;
+}
+
+function isGenericAccumulatorRoleExplained(answer: string, collectionName: string): boolean {
+  const normalized = normalizeAnswer(answer);
+  const namesCollection = normalized.includes(collectionName.toLowerCase())
+    || /\b(?:collection|list|array|result|value|total|count|sum)\b/.test(normalized);
+  const describesRole = /\b(?:store|hold|contain|collect|accumulate|build|keep|track|count|add|grow|update)\w*\b/.test(normalized);
+  return namesCollection && describesRole;
+}
+
+function isBaseCaseExplained(answer: string): boolean {
+  const normalized = normalizeAnswer(answer);
+  const describesStop = /\b(?:stop|stops|stopping|base|smallest|empty|reach|reaches|end|ends|when|until)\b/.test(normalized);
+  const describesReturn = /\b(?:return|returns|value|result|1|0|empty)\b/.test(normalized);
+  return describesStop && describesReturn;
+}
+
+function isRecursiveStepExplained(answer: string, functionName: string): boolean {
+  const normalized = normalizeAnswer(answer);
+  const describesCall = normalized.includes(functionName.toLowerCase())
+    || /\b(?:itself|recursive|recursion|smaller|again|repeat|call|calls)\b/.test(normalized);
+  const describesCombine = /\b(?:multiply|multiplies|add|adds|combine|combines|build|builds|result|answer|value|times|plus)\b/.test(normalized);
+  return describesCall && describesCombine;
+}
+
+// Heuristic scoring for the generic 2-question viva. Same contract as the
+// 3-question path: local keyword checks only, evaluatedBy "heuristic",
+// feedback quotes identifiers from the submitted code.
+function evaluateGenericVivaAnswers(sourceCode: string, answers: readonly VivaAnswer[]): VivaEvaluation[] {
+  const questions = generateGenericVivaQuestions(sourceCode);
+  if (questions.length === 0) {
+    throw new TypeError("Could not identify the return path and collection in the submitted code.");
+  }
+  const answerById = new Map(answers.map((item) => [item.questionId, normalizeAnswer(item.answer)]));
+  const recursive = getRecursiveContext(sourceCode);
+  const returnContext = getReturnContext(sourceCode);
+  const expectations: Record<string, { correct: (answer: string) => boolean; feedback: (passed: boolean) => string }> = {};
+
+  if (recursive && questions[0].id === "base-case") {
+    expectations["base-case"] = {
+      correct: isBaseCaseExplained,
+      feedback: (passed) => passed
+        ? `The recursion stops at the base case${recursive.baseExpression ? ` and executes \`return ${recursive.baseExpression}\`` : ""} instead of calling \`${recursive.functionName}\` again.`
+        : `Explain which input stops the recursion${recursive.baseExpression ? ` and reaches \`return ${recursive.baseExpression}\`` : ""} instead of another \`${recursive.functionName}\` call.`,
+    };
+    expectations["recursive-step"] = {
+      correct: (answer) => isRecursiveStepExplained(answer, recursive.functionName),
+      feedback: (passed) => passed
+        ? `Each \`${recursive.functionName}(...)\` call returns the answer for a smaller input, and \`return ${recursive.recursiveExpression}\` combines it into the final result.`
+        : `In \`return ${recursive.recursiveExpression}\`, describe what the recursive \`${recursive.functionName}(...)\` call returns and how your code combines it.`,
+    };
+  } else if (returnContext) {
+    expectations["return-path"] = {
+      correct: (answer) => isGenericReturnPathExplained(answer, returnContext.collectionName),
+      feedback: (passed) => passed
+        ? `The code executes \`return ${returnContext.returnExpression}\`, handing the finished \`${returnContext.collectionName}\` value back to the caller.`
+        : `The return path executes \`return ${returnContext.returnExpression}\`; explain what value \`${returnContext.collectionName}\` holds for the caller when the function finishes.`,
+    };
+    expectations["accumulator-role"] = {
+      correct: (answer) => isGenericAccumulatorRoleExplained(answer, returnContext.collectionName),
+      feedback: (passed) => passed
+        ? `Your \`${returnContext.collectionName}\` value builds up as the function runs and is what gets returned.`
+        : `Your code builds up \`${returnContext.collectionName}\` before returning it; describe what it holds by the time the function finishes.`,
+    };
+  }
+
+  return questions.map((question) => {
+    const answer = answerById.get(question.id) ?? "";
+    const expectation = expectations[question.id];
+    const passed = expectation ? expectation.correct(answer) : false;
+    return {
+      questionId: question.id,
+      score: passed ? 1 : 0,
+      feedback: expectation
+        ? expectation.feedback(passed)
+        : "This question could not be scored against your code.",
+      evaluatedBy: "heuristic",
+    };
+  });
+}
+
 export function evaluateVivaAnswers(sourceCode: string, answers: readonly VivaAnswer[]): VivaEvaluation[] {
+  // The generic viva is the 2-question pair; the countDown viva is the
+  // 3-question set below, unchanged.
+  if (answers.length === 2) return evaluateGenericVivaAnswers(sourceCode, answers);
   const context = getQuestionContext(sourceCode);
   if (!context) throw new TypeError("Could not identify the loop, return path, and collection in the submitted code.");
 
