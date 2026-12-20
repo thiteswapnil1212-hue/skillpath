@@ -484,7 +484,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
 
   async function evaluateViva(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (vivaQuestions.length !== 3 || vivaQuestions.some((question) => !vivaAnswers[question.id]?.trim()) || !learnerId) return;
+    if ((vivaQuestions.length !== 2 && vivaQuestions.length !== 3) || vivaQuestions.some((question) => !vivaAnswers[question.id]?.trim()) || !learnerId) return;
     setPending(true);
     setVivaMessage("Evaluating your explanations locally…");
     setVivaEvaluations([]);
@@ -507,7 +507,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         understandingScore: Math.round(update.understandingScore * 100) / 100,
       });
       setVivaMessage(update.masteryCounted
-        ? "Heuristic evaluation complete. Your loops mastery was updated and this attempt was counted."
+        ? "Heuristic evaluation complete. Your mastery was updated and this attempt was counted."
         : "Heuristic evaluation complete. This mission's viva attempt was already counted, so mastery was not updated again.");
     } catch (error) {
       setVivaMessage(error instanceof Error ? error.message : "Your explanations could not be evaluated or saved locally.");
@@ -543,11 +543,8 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         </div>}
         {vivaQuestions.length > 0 && <section aria-labelledby="viva-heading" className="mt-5 border-t border-white/10 pt-4">
           <h3 id="viva-heading" className="text-sm font-bold text-white/90">Now explain your solution</h3>
-          <p className="mt-1 text-[11px] leading-5 text-white/55">{vivaQuestions.length === 3 ? "Questions are based on the identifiers and loop in your submitted code. Your answers are evaluated locally with a heuristic, not an LLM." : "Questions are based on what your function returns and collects. These are for reflection — they are not scored."}</p>
-          {vivaQuestions.length === 2 ? <div className="mt-3 space-y-3">
-            {vivaQuestions.map((question, index) => <div key={question.id} className="rounded-xl border-l-2 border-brand bg-white/[.025] p-3"><p className="text-xs font-semibold leading-5 text-white/85">{index + 1}. {question.prompt}</p></div>)}
-            <p className="text-xs leading-5 text-white/55">Viva scoring is available for “Count it down” for now — for this mission, use these questions to explain your solution to yourself.</p>
-          </div> : <form onSubmit={(formEvent) => void evaluateViva(formEvent)} className="mt-3 space-y-4">
+          <p className="mt-1 text-[11px] leading-5 text-white/55">{vivaQuestions.length === 3 ? "Questions are based on the identifiers and loop in your submitted code. Your answers are evaluated locally with a heuristic, not an LLM." : "Questions are based on what your function returns and collects. Your answers are evaluated locally with a heuristic, not an LLM."}</p>
+          <form onSubmit={(formEvent) => void evaluateViva(formEvent)} className="mt-3 space-y-4">
             {vivaQuestions.map((question, index) => {
               const evaluation = vivaEvaluations.find((item) => item.questionId === question.id);
               return <div key={question.id} className="rounded-xl border-l-2 border-brand bg-white/[.025] p-3">
@@ -565,9 +562,9 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
                 {evaluation && <p className="mt-2 rounded-lg bg-brand/[.07] px-3 py-2 text-xs leading-5 text-white/75"><strong><AnimatedNumber value={evaluation.score * 100} suffix="%" /> · Heuristic feedback:</strong> {evaluation.feedback}</p>}
               </div>;
             })}
-            {vivaEvaluations.length === 0 && vivaQuestions.length === 3 && <button type="submit" disabled={pending || vivaQuestions.some((question) => !vivaAnswers[question.id]?.trim())} className="rounded-lg bg-brand px-3 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Evaluate explanations</button>}
-          </form>}
-          {vivaEvaluations.length > 0 && vivaQuestions.length === 3 && <button type="button" onClick={() => { setVivaAnswers({}); setVivaEvaluations([]); setVivaUnderstandingScore(null); setVivaMessage("Answers cleared — explain the solution again. Mastery was already counted for this mission, so it will not change."); }} className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs font-semibold text-white/75 hover:border-brand">Answer again</button>}
+            {vivaEvaluations.length === 0 && <button type="submit" disabled={pending || vivaQuestions.some((question) => !vivaAnswers[question.id]?.trim())} className="rounded-lg bg-brand px-3 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Evaluate explanations</button>}
+          </form>
+          {vivaEvaluations.length > 0 && <button type="button" onClick={() => { setVivaAnswers({}); setVivaEvaluations([]); setVivaUnderstandingScore(null); setVivaMessage("Answers cleared — explain the solution again. Mastery was already counted for this mission, so it will not change."); }} className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs font-semibold text-white/75 hover:border-brand">Answer again</button>}
           {vivaMessage && <p role="status" aria-live="polite" className="mt-3 text-xs leading-5 text-[#e8bd64]">{vivaMessage}</p>}
           {vivaUnderstandingScore !== null && <p className="mt-2 text-xs font-semibold text-white/75">Understanding score: {Math.round(vivaUnderstandingScore * 100)}% · {conceptTitle((MISSION_CONCEPTS[activeMissionId] ?? ["loops"])[0])} mastery updated</p>}
         </section>}
