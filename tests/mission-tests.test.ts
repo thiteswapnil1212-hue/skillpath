@@ -66,6 +66,46 @@ const sortArrayPassingCases = [
   { caseId: "sort-numeric", passed: true },
 ];
 
+const storeScorePassingCases = [
+  { caseId: "score-add", passed: true },
+  { caseId: "score-zero-start", passed: true },
+  { caseId: "score-lose", passed: true },
+  { caseId: "score-no-change", passed: true },
+  { caseId: "score-back-to-zero", passed: true },
+];
+
+const chooseRoutePassingCases = [
+  { caseId: "route-walk-short", passed: true },
+  { caseId: "route-walk-boundary", passed: true },
+  { caseId: "route-cycle", passed: true },
+  { caseId: "route-cycle-boundary", passed: true },
+  { caseId: "route-bus", passed: true },
+];
+
+const arrayBasicsPassingCases = [
+  { caseId: "basics-three", passed: true },
+  { caseId: "basics-single", passed: true },
+  { caseId: "basics-empty", passed: true },
+  { caseId: "basics-two", passed: true },
+  { caseId: "basics-negative", passed: true },
+];
+
+const functionHelperPassingCases = [
+  { caseId: "greet-asha", passed: true },
+  { caseId: "greet-ravi", passed: true },
+  { caseId: "greet-empty", passed: true },
+  { caseId: "greet-meera", passed: true },
+  { caseId: "greet-kabir", passed: true },
+];
+
+const arrayWalkPassingCases = [
+  { caseId: "above-mixed", passed: true },
+  { caseId: "above-empty", passed: true },
+  { caseId: "above-equal", passed: true },
+  { caseId: "above-negative", passed: true },
+  { caseId: "above-single", passed: true },
+];
+
 
 function providerWithOutput(output: string): CodeExecutionProvider {
   return {
@@ -338,6 +378,176 @@ describe("sort-array hidden tests", () => {
   });
 });
 
+describe("store-a-score hidden tests", () => {
+  it.each([
+    ["typescript", "function updateScore(score: number, points: number): number { return score; }"],
+    ["javascript", "function updateScore(score, points) { return score; }"],
+    ["python", "def update_score(score, points):\n    return score"],
+  ] as const)("builds a hidden-test execution harness for %s", async (language, sourceCode) => {
+    const provider = providerWithOutput(`${marker}${JSON.stringify(storeScorePassingCases)}\n`);
+    const request: CodeExecutionRequest = { language, sourceCode };
+    const result = await runMissionHiddenTests(request, "store-a-score", provider);
+
+    expect(result).toEqual({
+      kind: "hidden-tests",
+      result: { cases: storeScorePassingCases, passed: 5, total: 5, verdict: "passed" },
+    });
+    const executedRequest = vi.mocked(provider.execute).mock.calls[0][0];
+    expect(executedRequest.sourceCode).toContain(sourceCode);
+    expect(executedRequest.sourceCode).toContain("score-back-to-zero");
+    expect(executedRequest.sourceCode).toContain(language === "python" ? "update_score(" : "updateScore(");
+  });
+
+  it("embeds the function name and result marker in the harness for each language", () => {
+    expect(buildMissionHarness("store-a-score", "typescript")).toContain("updateScore");
+    expect(buildMissionHarness("store-a-score", "typescript")).toContain(marker);
+    expect(buildMissionHarness("store-a-score", "javascript")).toContain("updateScore");
+    expect(buildMissionHarness("store-a-score", "python")).toContain("update_score");
+    expect(buildMissionHarness("store-a-score", "python")).toContain(marker);
+  });
+
+  it("counts failures for store-a-score cases", () => {
+    const failingOutput = `${marker}${JSON.stringify(storeScorePassingCases.map((item, index) => ({ ...item, passed: index < 4 })))}\n`;
+    expect(parseMissionTestOutput(failingOutput, "store-a-score")).toMatchObject({ passed: 4, total: 5, verdict: "failed" });
+  });
+});
+
+describe("choose-a-route hidden tests", () => {
+  it.each([
+    ["typescript", "function routeFor(distance: number): string { return 'walk'; }"],
+    ["javascript", "function routeFor(distance) { return 'walk'; }"],
+    ["python", "def route_for(distance):\n    return 'walk'"],
+  ] as const)("builds a hidden-test execution harness for %s", async (language, sourceCode) => {
+    const provider = providerWithOutput(`${marker}${JSON.stringify(chooseRoutePassingCases)}\n`);
+    const request: CodeExecutionRequest = { language, sourceCode };
+    const result = await runMissionHiddenTests(request, "choose-a-route", provider);
+
+    expect(result).toEqual({
+      kind: "hidden-tests",
+      result: { cases: chooseRoutePassingCases, passed: 5, total: 5, verdict: "passed" },
+    });
+    const executedRequest = vi.mocked(provider.execute).mock.calls[0][0];
+    expect(executedRequest.sourceCode).toContain(sourceCode);
+    expect(executedRequest.sourceCode).toContain("route-cycle-boundary");
+    expect(executedRequest.sourceCode).toContain(language === "python" ? "route_for(" : "routeFor(");
+  });
+
+  it("embeds the function name and result marker in the harness for each language", () => {
+    expect(buildMissionHarness("choose-a-route", "typescript")).toContain("routeFor");
+    expect(buildMissionHarness("choose-a-route", "typescript")).toContain(marker);
+    expect(buildMissionHarness("choose-a-route", "javascript")).toContain("routeFor");
+    expect(buildMissionHarness("choose-a-route", "python")).toContain("route_for");
+    expect(buildMissionHarness("choose-a-route", "python")).toContain(marker);
+  });
+
+  it("counts failures for choose-a-route cases", () => {
+    const failingOutput = `${marker}${JSON.stringify(chooseRoutePassingCases.map((item, index) => ({ ...item, passed: index < 4 })))}\n`;
+    expect(parseMissionTestOutput(failingOutput, "choose-a-route")).toMatchObject({ passed: 4, total: 5, verdict: "failed" });
+  });
+});
+
+describe("array-basics hidden tests", () => {
+  it.each([
+    ["typescript", "function firstAndLast(values: number[]): number[] { return []; }"],
+    ["javascript", "function firstAndLast(values) { return []; }"],
+    ["python", "def first_and_last(values):\n    return []"],
+  ] as const)("builds a hidden-test execution harness for %s", async (language, sourceCode) => {
+    const provider = providerWithOutput(`${marker}${JSON.stringify(arrayBasicsPassingCases)}\n`);
+    const request: CodeExecutionRequest = { language, sourceCode };
+    const result = await runMissionHiddenTests(request, "array-basics", provider);
+
+    expect(result).toEqual({
+      kind: "hidden-tests",
+      result: { cases: arrayBasicsPassingCases, passed: 5, total: 5, verdict: "passed" },
+    });
+    const executedRequest = vi.mocked(provider.execute).mock.calls[0][0];
+    expect(executedRequest.sourceCode).toContain(sourceCode);
+    expect(executedRequest.sourceCode).toContain("basics-negative");
+    expect(executedRequest.sourceCode).toContain(language === "python" ? "first_and_last(" : "firstAndLast(");
+  });
+
+  it("embeds the function name and result marker in the harness for each language", () => {
+    expect(buildMissionHarness("array-basics", "typescript")).toContain("firstAndLast");
+    expect(buildMissionHarness("array-basics", "typescript")).toContain(marker);
+    expect(buildMissionHarness("array-basics", "javascript")).toContain("firstAndLast");
+    expect(buildMissionHarness("array-basics", "python")).toContain("first_and_last");
+    expect(buildMissionHarness("array-basics", "python")).toContain(marker);
+  });
+
+  it("counts failures for array-basics cases", () => {
+    const failingOutput = `${marker}${JSON.stringify(arrayBasicsPassingCases.map((item, index) => ({ ...item, passed: index < 4 })))}\n`;
+    expect(parseMissionTestOutput(failingOutput, "array-basics")).toMatchObject({ passed: 4, total: 5, verdict: "failed" });
+  });
+});
+
+describe("function-helper hidden tests", () => {
+  it.each([
+    ["typescript", "function greet(name: string): string { return ''; }"],
+    ["javascript", "function greet(name) { return ''; }"],
+    ["python", "def greet(name):\n    return ''"],
+  ] as const)("builds a hidden-test execution harness for %s", async (language, sourceCode) => {
+    const provider = providerWithOutput(`${marker}${JSON.stringify(functionHelperPassingCases)}\n`);
+    const request: CodeExecutionRequest = { language, sourceCode };
+    const result = await runMissionHiddenTests(request, "function-helper", provider);
+
+    expect(result).toEqual({
+      kind: "hidden-tests",
+      result: { cases: functionHelperPassingCases, passed: 5, total: 5, verdict: "passed" },
+    });
+    const executedRequest = vi.mocked(provider.execute).mock.calls[0][0];
+    expect(executedRequest.sourceCode).toContain(sourceCode);
+    expect(executedRequest.sourceCode).toContain("greet-empty");
+    expect(executedRequest.sourceCode).toContain(language === "python" ? "greet(" : "greet(");
+  });
+
+  it("embeds the function name and result marker in the harness for each language", () => {
+    expect(buildMissionHarness("function-helper", "typescript")).toContain("greet");
+    expect(buildMissionHarness("function-helper", "typescript")).toContain(marker);
+    expect(buildMissionHarness("function-helper", "javascript")).toContain("greet");
+    expect(buildMissionHarness("function-helper", "python")).toContain("greet");
+    expect(buildMissionHarness("function-helper", "python")).toContain(marker);
+  });
+
+  it("counts failures for function-helper cases", () => {
+    const failingOutput = `${marker}${JSON.stringify(functionHelperPassingCases.map((item, index) => ({ ...item, passed: index < 4 })))}\n`;
+    expect(parseMissionTestOutput(failingOutput, "function-helper")).toMatchObject({ passed: 4, total: 5, verdict: "failed" });
+  });
+});
+
+describe("array-walk hidden tests", () => {
+  it.each([
+    ["typescript", "function countAbove(values: number[], limit: number): number { return 0; }"],
+    ["javascript", "function countAbove(values, limit) { return 0; }"],
+    ["python", "def count_above(values, limit):\n    return 0"],
+  ] as const)("builds a hidden-test execution harness for %s", async (language, sourceCode) => {
+    const provider = providerWithOutput(`${marker}${JSON.stringify(arrayWalkPassingCases)}\n`);
+    const request: CodeExecutionRequest = { language, sourceCode };
+    const result = await runMissionHiddenTests(request, "array-walk", provider);
+
+    expect(result).toEqual({
+      kind: "hidden-tests",
+      result: { cases: arrayWalkPassingCases, passed: 5, total: 5, verdict: "passed" },
+    });
+    const executedRequest = vi.mocked(provider.execute).mock.calls[0][0];
+    expect(executedRequest.sourceCode).toContain(sourceCode);
+    expect(executedRequest.sourceCode).toContain("above-negative");
+    expect(executedRequest.sourceCode).toContain(language === "python" ? "count_above(" : "countAbove(");
+  });
+
+  it("embeds the function name and result marker in the harness for each language", () => {
+    expect(buildMissionHarness("array-walk", "typescript")).toContain("countAbove");
+    expect(buildMissionHarness("array-walk", "typescript")).toContain(marker);
+    expect(buildMissionHarness("array-walk", "javascript")).toContain("countAbove");
+    expect(buildMissionHarness("array-walk", "python")).toContain("count_above");
+    expect(buildMissionHarness("array-walk", "python")).toContain(marker);
+  });
+
+  it("counts failures for array-walk cases", () => {
+    const failingOutput = `${marker}${JSON.stringify(arrayWalkPassingCases.map((item, index) => ({ ...item, passed: index < 4 })))}\n`;
+    expect(parseMissionTestOutput(failingOutput, "array-walk")).toMatchObject({ passed: 4, total: 5, verdict: "failed" });
+  });
+});
+
 describe("mission test registry", () => {
   it("returns hidden tests for known missions and null for unknown ones", () => {
     expect(getMissionHiddenTests("array-sum")?.id).toBe("array-sum");
@@ -359,11 +569,26 @@ describe("mission test registry", () => {
     expect(getMissionHiddenTests("sort-array")?.cases).toHaveLength(5);
     expect(getMissionHiddenTests("sort-array")?.functionName.python).toBe("sort_array");
     expect(getMissionHiddenTests("sort-array")?.cases[4]).toEqual({ caseId: "sort-numeric", args: [[2, 10, 1]], expected: [1, 2, 10] });
+    expect(getMissionHiddenTests("store-a-score")?.cases).toHaveLength(5);
+    expect(getMissionHiddenTests("store-a-score")?.functionName.python).toBe("update_score");
+    expect(getMissionHiddenTests("store-a-score")?.cases[2]).toEqual({ caseId: "score-lose", args: [20, -5], expected: 15 });
+    expect(getMissionHiddenTests("choose-a-route")?.cases).toHaveLength(5);
+    expect(getMissionHiddenTests("choose-a-route")?.functionName.python).toBe("route_for");
+    expect(getMissionHiddenTests("choose-a-route")?.cases[3]).toEqual({ caseId: "route-cycle-boundary", args: [5], expected: "cycle" });
+    expect(getMissionHiddenTests("array-basics")?.cases).toHaveLength(5);
+    expect(getMissionHiddenTests("array-basics")?.functionName.python).toBe("first_and_last");
+    expect(getMissionHiddenTests("array-basics")?.cases[1]).toEqual({ caseId: "basics-single", args: [[7]], expected: [7, 7] });
+    expect(getMissionHiddenTests("function-helper")?.cases).toHaveLength(5);
+    expect(getMissionHiddenTests("function-helper")?.functionName.python).toBe("greet");
+    expect(getMissionHiddenTests("function-helper")?.cases[2]).toEqual({ caseId: "greet-empty", args: [""], expected: "Hello, friend!" });
+    expect(getMissionHiddenTests("array-walk")?.cases).toHaveLength(5);
+    expect(getMissionHiddenTests("array-walk")?.functionName.python).toBe("count_above");
+    expect(getMissionHiddenTests("array-walk")?.cases[2]).toEqual({ caseId: "above-equal", args: [[2, 2, 2], 2], expected: 0 });
     expect(getMissionHiddenTests("loop-count")).toBeNull();
     expect(getMissionHiddenTests("no-such-mission")).toBeNull();
   });
 
-  it("recognises only the ten arena mission ids", () => {
+  it("recognises only the fifteen arena mission ids", () => {
     expect(isArenaMissionId("loop-count")).toBe(true);
     expect(isArenaMissionId("array-sum")).toBe(true);
     expect(isArenaMissionId("reverse-string")).toBe(true);
@@ -374,7 +599,12 @@ describe("mission test registry", () => {
     expect(isArenaMissionId("count-vowels")).toBe(true);
     expect(isArenaMissionId("second-largest")).toBe(true);
     expect(isArenaMissionId("sort-array")).toBe(true);
-    expect(isArenaMissionId("store-a-score")).toBe(false);
+    expect(isArenaMissionId("store-a-score")).toBe(true);
+    expect(isArenaMissionId("choose-a-route")).toBe(true);
+    expect(isArenaMissionId("array-basics")).toBe(true);
+    expect(isArenaMissionId("function-helper")).toBe(true);
+    expect(isArenaMissionId("array-walk")).toBe(true);
+    expect(isArenaMissionId("no-such-mission")).toBe(false);
     expect(isArenaMissionId(42)).toBe(false);
     expect(isArenaMissionId(undefined)).toBe(false);
   });
