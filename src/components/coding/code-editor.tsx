@@ -13,7 +13,7 @@ import { buildCountDownHarness, parseCountDownTestOutput, type CountDownTestResu
 import { buildMissionHarness, parseMissionTestOutput } from "@/features/code-execution/mission-tests";
 import { MISSION_CONCEPTS, updateMissionMasteryFromSubmission } from "@/features/code-execution/mastery";
 import { evaluateVivaAnswers, prepareGenericVivaForSubmit, prepareVivaForSubmit, updateVivaMastery } from "@/features/viva/viva";
-import { countLocalVivaAttempt, getOrCreateBrowserLearnerId, hasLocalVivaAttempt, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { clearCodeDraft, countLocalVivaAttempt, getOrCreateBrowserLearnerId, hasLocalVivaAttempt, markMissionCompleted, readCodeDraft, readLocalMasteryRecord, writeCodeDraft, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import { MagneticButton } from "@/components/ui/magnetic-button";
 import { AnimatedNumber } from "@/components/ui/text-animation";
 import { isStoredArenaSession, readStoredArenaSessions, SESSION_HISTORY_STORAGE_KEY, SESSION_STORAGE_KEY } from "@/features/integrity/session-storage";
@@ -153,6 +153,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   const [timeline, setTimeline] = useState<SessionEvent[]>([]);
   const [timelineLoaded, setTimelineLoaded] = useState(false);
   const [timelineError, setTimelineError] = useState("");
+  const [draftSaved, setDraftSaved] = useState(false);
   const pastePending = useRef(false);
   const localPythonMastery = useRef<ConceptMastery[]>([]);
   const editorSubscription = useRef<IDisposable | null>(null);
@@ -165,6 +166,12 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         const id = initialLearnerId ?? getOrCreateBrowserLearnerId();
         setLearnerId(id);
         localPythonMastery.current = readLocalMasteryRecord(id).mastery;
+        const draft = readCodeDraft(id, activeMissionId, "typescript");
+        if (draft !== null && draft !== missionDetail.starterCode.typescript) {
+          setSourceCode(draft);
+          setDraftSaved(true);
+          setMessage("Draft restored from this browser. Run or submit when ready.");
+        }
       } catch (error) {
         setTimelineError(error instanceof Error ? error.message : "Local mastery could not be loaded.");
       }
@@ -277,7 +284,20 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
 
   function changeLanguage(nextLanguage: CodeExecutionRequest["language"]) {
     setLanguage(nextLanguage);
-    setSourceCode(missionDetail.starterCode[nextLanguage]);
+    let restoredDraft = false;
+    if (learnerId) {
+      try {
+        const draft = readCodeDraft(learnerId, activeMissionId, nextLanguage);
+        if (draft !== null && draft !== missionDetail.starterCode[nextLanguage]) {
+          setSourceCode(draft);
+          restoredDraft = true;
+        }
+      } catch {
+        // Draft restore is best-effort; starter code below still applies.
+      }
+    }
+    if (!restoredDraft) setSourceCode(missionDetail.starterCode[nextLanguage]);
+    setDraftSaved(restoredDraft);
     setExecution(null);
     setSubmission(null);
     setVivaQuestions([]);
@@ -286,15 +306,25 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     setVivaUnderstandingScore(null); setVivaMasteryCounted(null);
     setVivaMessage("");
     setErrorCode(undefined);
-    setMessage(nextLanguage === "python"
-      ? "Python runs locally in your browser with Pyodide."
-      : nextLanguage === "javascript"
-        ? "JavaScript runs locally in your browser."
-        : "TypeScript runs on the server for signed-in accounts.");
+    setMessage(restoredDraft
+      ? "Draft restored from this browser. Run or submit when ready."
+      : nextLanguage === "python"
+        ? "Python runs locally in your browser with Pyodide."
+        : nextLanguage === "javascript"
+          ? "JavaScript runs locally in your browser."
+          : "TypeScript runs on the server for signed-in accounts.");
   }
 
   function changeSourceCode(value: string) {
     setSourceCode(value);
+    if (learnerId) {
+      try {
+        writeCodeDraft(learnerId, activeMissionId, language, value);
+        setDraftSaved(value !== missionDetail.starterCode[language]);
+      } catch {
+        // Autosave is best-effort; editing must never break on storage errors.
+      }
+    }
     setExecution(null);
     setSubmission(null);
     setErrorCode(undefined);
@@ -304,6 +334,23 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     setVivaEvaluations([]);
     setVivaUnderstandingScore(null); setVivaMasteryCounted(null);
     setVivaMessage("");
+  }
+
+  function resetToStarter() {
+    if (learnerId) {
+      try { clearCodeDraft(learnerId, activeMissionId, language); } catch { /* best-effort */ }
+    }
+    setDraftSaved(false);
+    setSourceCode(missionDetail.starterCode[language]);
+    setExecution(null);
+    setSubmission(null);
+    setErrorCode(undefined);
+    setMessage("Back to the starter code. Your saved draft for this language was cleared.");
+  }
+
+  function recordCompletionIfPassed(passed: number, total: number) {
+    if (!learnerId || total === 0 || passed / total < 0.6) return;
+    try { markMissionCompleted(learnerId, activeMissionId); } catch { /* best-effort */ }
   }
 
   async function requestExecution(action: "run" | "submit" | "hostile") {
@@ -355,6 +402,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
             setTimelineError(saveError instanceof Error ? saveError.message : "Mastery could not be saved locally.");
           }
           setSubmission({ ...hiddenTests, mastery });
+          recordCompletionIfPassed(hiddenTests.passed, hiddenTests.total);
           const passedThreshold = hiddenTests.passed / hiddenTests.total >= 0.6;
           setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${passedThreshold ? " Mastery was updated locally." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
           if (passedThreshold) {
@@ -403,6 +451,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
             setTimelineError(saveError instanceof Error ? saveError.message : "Mastery could not be saved locally.");
           }
           setSubmission({ ...hiddenTests, mastery });
+          recordCompletionIfPassed(hiddenTests.passed, hiddenTests.total);
           setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${passedThreshold ? " Mastery was updated locally." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
           if (passedThreshold) {
             const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
@@ -453,6 +502,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
           return;
         }
         setSubmission(candidate.data);
+        recordCompletionIfPassed(candidate.data.passed, candidate.data.total);
         setMessage(`${candidate.data.passed} of ${candidate.data.total} hidden tests passed. Mastery was updated.`);
         if (action === "submit" && candidate.data.passed / candidate.data.total >= 0.6) {
           const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
@@ -527,7 +577,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     }}>
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
       <div className="flex flex-wrap items-center gap-3"><span className="flex items-center gap-1.5" aria-hidden="true"><i className="size-2 rounded-full bg-[#ff6b62]" /><i className="size-2 rounded-full bg-[#f4bd4f]" /><i className="size-2 rounded-full bg-[#55c86a]" /></span><span className="text-xs font-bold text-white/85">solution</span><span className="text-xs text-white/40">/</span><code className="rounded-md bg-white/5 px-2 py-1 font-mono text-[11px] font-semibold text-brand">{missionDetail.functionName[language]}</code><label htmlFor="language" className="sr-only">Editor language</label><select id="language" value={language} disabled={pending} onChange={(event) => changeLanguage(event.target.value as CodeExecutionRequest["language"])} className="rounded-lg border border-white/10 bg-[#18262e] px-2.5 py-2.5 text-xs font-semibold text-white/80 disabled:opacity-60"><option value="typescript">TypeScript</option><option value="javascript">JavaScript</option><option value="python">Python</option></select></div>
-      <div className="flex flex-wrap items-center gap-2"><span title="Provider status" className="inline-flex items-center gap-1.5 text-[11px] text-[#e8bd64]"><Settings2 size={13} /> {language === "typescript" ? "Server execution · signed-in accounts only" : "Runs locally in your browser"}</span><MagneticButton><button type="button" onClick={() => void requestExecution("run")} disabled={pending} className={`relative inline-flex items-center gap-1.5 overflow-hidden rounded-lg bg-brand px-3 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-60 ${pending ? "animate-pulse" : ""}`}>{pending && <span className="absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-white/35 animate-[shimmer_1.2s_infinite]" />}<Play size={13} fill="currentColor" /> {pending ? (pythonLoading ? "Loading Python runtime…" : "Running") : "Run"}</button></MagneticButton><button type="button" onClick={() => void requestExecution("submit")} disabled={pending} className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 px-3 py-2.5 text-xs font-bold text-brand hover:bg-brand/10 disabled:opacity-60"><Send size={13} /> Submit</button><button type="button" onClick={() => void requestExecution("hostile")} disabled={pending} className="inline-flex rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/65 hover:border-brand/50 hover:text-brand disabled:opacity-60">Try hostile input</button></div>
+      <div className="flex flex-wrap items-center gap-2"><span title="Provider status" className="inline-flex items-center gap-1.5 text-[11px] text-[#e8bd64]"><Settings2 size={13} /> {language === "typescript" ? "Server execution · signed-in accounts only" : "Runs locally in your browser"}</span><MagneticButton><button type="button" onClick={() => void requestExecution("run")} disabled={pending} className={`relative inline-flex items-center gap-1.5 overflow-hidden rounded-lg bg-brand px-3 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-60 ${pending ? "animate-pulse" : ""}`}>{pending && <span className="absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-white/35 animate-[shimmer_1.2s_infinite]" />}<Play size={13} fill="currentColor" /> {pending ? (pythonLoading ? "Loading Python runtime…" : "Running") : "Run"}</button></MagneticButton><button type="button" onClick={() => void requestExecution("submit")} disabled={pending} className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 px-3 py-2.5 text-xs font-bold text-brand hover:bg-brand/10 disabled:opacity-60"><Send size={13} /> Submit</button><button type="button" onClick={() => void requestExecution("hostile")} disabled={pending} className="inline-flex rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/65 hover:border-brand/50 hover:text-brand disabled:opacity-60">Try hostile input</button>{draftSaved && <button type="button" onClick={resetToStarter} disabled={pending} className="inline-flex rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/65 hover:border-brand/50 hover:text-brand disabled:opacity-60">Reset to starter</button>}</div>
     </div>
     <div className="h-[390px] bg-[#10161a]">
       <Monaco height="390px" theme="vs-dark" language={language} value={sourceCode} onChange={(value) => changeSourceCode(value ?? "")} onMount={onEditorMount} options={{ minimap: { enabled: false }, readOnly: pending, fontSize: 13, tabSize: 2, scrollBeyondLastLine: false, padding: { top: 16 }, automaticLayout: true, wordWrap: "on", lineNumbersMinChars: 3 }} />
@@ -584,7 +634,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
           : <p className="mt-2 text-xs text-white/50">Provider returned no output.</p>)}
       </div>
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#10161a] px-4 py-2 text-[10px] uppercase tracking-[.12em] text-white/35"><span>{sourceCode.length.toLocaleString()} chars</span><span>{language}</span><span className="text-[#e8bd64]">{language === "typescript" ? "TypeScript runs on the server for signed-in accounts" : "Runs locally in your browser"}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#10161a] px-4 py-2 text-[10px] uppercase tracking-[.12em] text-white/35"><span>{sourceCode.length.toLocaleString()} chars</span><span>{language}</span>{draftSaved && <span className="text-[#9ae0c8]">Draft saved in this browser</span>}<span className="text-[#e8bd64]">{language === "typescript" ? "TypeScript runs on the server for signed-in accounts" : "Runs locally in your browser"}</span></div>
     </div>
     {timelineError && <p role="status" className="rounded-xl border border-[#725b36] bg-[#292318] px-4 py-3 text-xs text-[#e8d4ad]">{timelineError}</p>}
     <SessionReplay key={sessionId} sessionId={sessionId || "loading"} events={timeline} onStartNewAttempt={startNewAttempt} />
