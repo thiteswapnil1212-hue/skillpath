@@ -140,9 +140,64 @@ export const MISSION_HIDDEN_TESTS: Record<string, MissionHiddenTests> = {
       { caseId: "sort-numeric", args: [[2, 10, 1]], expected: [1, 2, 10] },
     ],
   },
+  "store-a-score": {
+    id: "store-a-score",
+    functionName: { typescript: "updateScore", javascript: "updateScore", python: "update_score" },
+    cases: [
+      { caseId: "score-add", args: [10, 5], expected: 15 },
+      { caseId: "score-zero-start", args: [0, 10], expected: 10 },
+      { caseId: "score-lose", args: [20, -5], expected: 15 },
+      { caseId: "score-no-change", args: [7, 0], expected: 7 },
+      { caseId: "score-back-to-zero", args: [-3, 3], expected: 0 },
+    ],
+  },
+  "choose-a-route": {
+    id: "choose-a-route",
+    functionName: { typescript: "routeFor", javascript: "routeFor", python: "route_for" },
+    cases: [
+      { caseId: "route-walk-short", args: [0.5], expected: "walk" },
+      { caseId: "route-walk-boundary", args: [1], expected: "walk" },
+      { caseId: "route-cycle", args: [3], expected: "cycle" },
+      { caseId: "route-cycle-boundary", args: [5], expected: "cycle" },
+      { caseId: "route-bus", args: [12], expected: "bus" },
+    ],
+  },
+  "array-basics": {
+    id: "array-basics",
+    functionName: { typescript: "firstAndLast", javascript: "firstAndLast", python: "first_and_last" },
+    cases: [
+      { caseId: "basics-three", args: [[1, 2, 3]], expected: [1, 3] },
+      { caseId: "basics-single", args: [[7]], expected: [7, 7] },
+      { caseId: "basics-empty", args: [[]], expected: [] },
+      { caseId: "basics-two", args: [[5, 9]], expected: [5, 9] },
+      { caseId: "basics-negative", args: [[-1, 0, 1]], expected: [-1, 1] },
+    ],
+  },
+  "function-helper": {
+    id: "function-helper",
+    functionName: { typescript: "greet", javascript: "greet", python: "greet" },
+    cases: [
+      { caseId: "greet-asha", args: ["Asha"], expected: "Hello, Asha!" },
+      { caseId: "greet-ravi", args: ["Ravi"], expected: "Hello, Ravi!" },
+      { caseId: "greet-empty", args: [""], expected: "Hello, friend!" },
+      { caseId: "greet-meera", args: ["Meera"], expected: "Hello, Meera!" },
+      { caseId: "greet-kabir", args: ["Kabir"], expected: "Hello, Kabir!" },
+    ],
+  },
+  "array-walk": {
+    id: "array-walk",
+    functionName: { typescript: "countAbove", javascript: "countAbove", python: "count_above" },
+    cases: [
+      { caseId: "above-mixed", args: [[1, 5, 3, 8], 4], expected: 2 },
+      { caseId: "above-empty", args: [[], 0], expected: 0 },
+      { caseId: "above-equal", args: [[2, 2, 2], 2], expected: 0 },
+      { caseId: "above-negative", args: [[-1, 0, 1], -1], expected: 2 },
+      { caseId: "above-single", args: [[10], 9], expected: 1 },
+    ],
+  },
 };
 
-export const ARENA_MISSION_IDS = ["loop-count", "array-sum", "reverse-string", "max-element", "palindrome-check", "fizzbuzz", "factorial", "count-vowels", "second-largest", "sort-array"] as const;
+export const ARENA_MISSION_IDS = ["loop-count", "array-sum", "reverse-string", "max-element", "palindrome-check", "fizzbuzz", "factorial", "count-vowels", "second-largest", "sort-array", "store-a-score", "choose-a-route", "array-basics", "function-helper", "array-walk"] as const;
 export type ArenaMissionId = (typeof ARENA_MISSION_IDS)[number];
 
 export function isArenaMissionId(value: unknown): value is ArenaMissionId {
