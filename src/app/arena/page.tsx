@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { ArrowLeft, CheckCheck, Clock3 } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CheckCheck, Clock3 } from "lucide-react";
 import Link from "next/link";
 import { PageIntro, PageLayout } from "@/components/layout/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { SectionCard } from "@/components/ui/section-card";
 import { CodeEditor } from "@/components/coding/code-editor";
+import { MissionPicker } from "@/components/coding/mission-picker";
 import { MentorPanel } from "@/components/learning/mentor-panel";
 import { getStudentSession } from "@/lib/auth/student-session";
 import { ARENA_MISSION_DETAILS, LEARNING_MISSIONS } from "@/data/learning";
@@ -19,6 +20,8 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
   const detail = ARENA_MISSION_DETAILS[mission.id];
   const arenaMissions = LEARNING_MISSIONS.filter((item) => item.id in ARENA_MISSION_DETAILS);
   const missionIndex = Math.max(0, arenaMissions.findIndex((item) => item.id === mission.id));
+  const previousMission = missionIndex > 0 ? arenaMissions[missionIndex - 1] : null;
+  const nextMission = missionIndex < arenaMissions.length - 1 ? arenaMissions[missionIndex + 1] : null;
   return <PageLayout>
     <Link href="/student" className="mb-6 inline-flex items-center gap-1.5 text-xs font-bold text-muted hover:text-brand"><ArrowLeft size={14} /> Student workspace</Link>
     <PageIntro eyebrow="Coding arena" title={mission.title} description={mission.description} />
@@ -30,9 +33,11 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
       <div className="h-1 overflow-hidden rounded-full bg-white/10" role="presentation">
         <div className="h-full rounded-full bg-gradient-to-r from-brand-dark to-brand transition-all" style={{ width: `${((missionIndex + 1) / arenaMissions.length) * 100}%` }} />
       </div>
-      <nav aria-label="Arena missions" className="mt-4 flex flex-wrap gap-2">
-        {arenaMissions.map((item, index) => <Link key={item.id} href={`/arena?mission=${item.id}`} aria-current={item.id === mission.id ? "page" : undefined} className={item.id === mission.id ? "inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand-dark to-brand px-3.5 py-2.5 text-xs font-bold text-[#171411] shadow-[0_8px_24px_rgba(232,185,106,0.35)] ring-1 ring-brand/60 transition hover:-translate-y-0.5" : "inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted transition hover:-translate-y-0.5 hover:border-brand/50 hover:text-ink"}><span className={item.id === mission.id ? "text-[10px] font-bold text-[#171411]/60" : "text-[10px] font-bold text-white/30"}>{String(index + 1).padStart(2, "0")}</span>{item.title}<span className={item.id === mission.id ? "text-[10px] font-semibold text-[#171411]/60" : "text-[10px] font-semibold text-white/30"}>{item.estimatedMinutes} min</span></Link>)}
-      </nav>
+      <MissionPicker missions={arenaMissions.map((item) => ({ id: item.id, title: item.title, estimatedMinutes: item.estimatedMinutes }))} currentMissionId={mission.id} learnerId={session?.id} />
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        {previousMission ? <Link href={`/arena?mission=${previousMission.id}`} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted transition hover:border-brand/50 hover:text-ink"><ArrowLeft size={13} /> Previous: {previousMission.title}</Link> : <span />}
+        {nextMission ? <Link href={`/arena?mission=${nextMission.id}`} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted transition hover:border-brand/50 hover:text-ink">Next: {nextMission.title} <ArrowRight size={13} /></Link> : <span className="text-xs font-semibold text-muted">Last mission in the arena</span>}
+      </div>
     </div>
     <div className="grid gap-5 xl:grid-cols-[330px_1fr]">
       <aside className="space-y-4 xl:sticky xl:top-24 xl:self-start">
@@ -42,9 +47,10 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
           <h2 className="mt-4 text-lg font-bold text-ink">The challenge</h2>
           <p className="mt-2 text-sm leading-6 text-muted">{detail.challenge}</p>
           <div className="mt-4 rounded-xl border border-[var(--line)] border-l-2 border-l-brand bg-[var(--panel-raised)] p-4"><div className="text-[10px] font-bold uppercase tracking-[0.13em] text-muted">Example</div><pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words text-xs leading-5 text-ink">{detail.example}</pre></div>
+          <Link href={`/learn/${mission.conceptId}`} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-brand hover:underline"><BookOpen size={13} /> Read the idea first</Link>
           <div className="mt-4 space-y-2 text-xs leading-5 text-muted">{detail.checks.map((check) => <p key={check} className="flex items-start gap-2"><CheckCheck size={14} className="mt-0.5 shrink-0 text-brand" /> {check}</p>)}<p className="flex items-start gap-2"><Clock3 size={14} className="mt-0.5 shrink-0 text-brand" /> Suggested time: {mission.estimatedMinutes} minutes.</p></div>
         </SectionCard>
-        <MentorPanel />
+        <MentorPanel conceptId={mission.conceptId} missionTitle={mission.title} />
       </aside>
       <section aria-label="Code editor and results"><CodeEditor key={mission.id} learnerId={session?.id} missionId={mission.id} /></section>
     </div>
