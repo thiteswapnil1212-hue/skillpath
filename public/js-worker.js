@@ -9,7 +9,7 @@ self.caches = undefined;
 const MAX_WORKER_OUTPUT_CHARS = 64 * 1024;
 
 self.onmessage = (event) => {
-  const { id, code } = event.data ?? {};
+  const { id, code, stdin } = event.data ?? {};
   if (typeof id !== "number" || typeof code !== "string") {
     self.postMessage({ id, ok: false, error: "The JavaScript worker received an invalid request." });
     return;
@@ -53,8 +53,15 @@ self.onmessage = (event) => {
     },
   };
 
+  // Standard input from the arena's stdin box: `stdin` is the whole text,
+  // `input()` returns one line at a time ("" once exhausted), like Python.
+  const stdinText = typeof stdin === "string" ? stdin : "";
+  const stdinLines = stdinText.length > 0 ? stdinText.split("\n") : [];
+  let stdinIndex = 0;
+  const input = () => (stdinIndex < stdinLines.length ? stdinLines[stdinIndex++] : "");
+
   try {
-    new Function("console", `"use strict";\n${code}`)(capturedConsole);
+    new Function("console", "stdin", "input", `"use strict";\n${code}`)(capturedConsole, stdinText, input);
     self.postMessage({ id, ok: true, output: output.join("\n") });
   } catch (error) {
     self.postMessage({ id, ok: false, output: output.join("\n"), error: error instanceof Error ? error.message : String(error) });
