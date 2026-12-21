@@ -85,7 +85,7 @@
       "map",
       "walk"
     ],
-    "excerpt": "Array iteration visits each element in order, often building a running result such as a total or a count.",
+    "excerpt": "Array iteration visits every value in order, often building a running result such as a total or a count.",
     "body": "To summarise a collection, start an accumulator before the loop \u2014 `total = 0` for a sum, `count = 0` for a count \u2014 then update it once per element inside the loop. Read the accumulator only after the loop finishes; inside the loop it holds a partial result. The same walk can filter (keep elements that pass a test) or transform (build a new array from each element). An empty array runs the loop zero times, so the accumulator keeps its starting value, which is why the starting value must be the right answer for an empty collection."
   }
 ]
