@@ -5,8 +5,16 @@ const DEMO_TEACHER_COOKIE = "skillpath_demo_teacher_id";
 
 export type TeacherSession = { id: string; email: string; mode: "demo" | "authenticated" };
 
+/**
+ * Demo teacher access is on by default so the public demo keeps working
+ * with no configuration. Setting TEACHER_DEMO_MODE=false in the deployment
+ * environment turns it off completely: the demo-login route refuses and a
+ * demo cookie no longer resolves to a session. A demo session is always
+ * mode "demo" with the fixed demo identity — it is never an authenticated
+ * teacher account and its data stays in the demo store.
+ */
 export function isTeacherDemoModeEnabled(): boolean {
-  return true;
+  return process.env.TEACHER_DEMO_MODE !== "false";
 }
 
 export async function getTeacherSession(): Promise<TeacherSession | null> {
