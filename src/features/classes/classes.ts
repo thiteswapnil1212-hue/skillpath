@@ -30,8 +30,15 @@ export interface ClassMemberRow {
 
 const INVITE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+/** Cryptographically secure [0, 1) source for invite codes. */
+function secureRandom(): number {
+  const values = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(values);
+  return values[0] / 2 ** 32;
+}
+
 /** 8 readable characters (no 0/O/1/I), e.g. "K7Q2-M9XD". */
-export function generateInviteCode(random: () => number = Math.random): string {
+export function generateInviteCode(random: () => number = secureRandom): string {
   const pick = () => INVITE_CODE_ALPHABET[Math.floor(random() * INVITE_CODE_ALPHABET.length)];
   const raw = Array.from({ length: 8 }, pick).join("");
   return `${raw.slice(0, 4)}-${raw.slice(4)}`;
