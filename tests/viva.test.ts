@@ -164,6 +164,25 @@ describe("solution-based viva", () => {
       .toBeLessThan(priorMastery[0].probability);
   });
 
+  it("credits the submitted mission's concepts, not always loops", () => {
+    const evaluations = [
+      { questionId: "return-path", score: 1, feedback: "understood", evaluatedBy: "heuristic" as const },
+      { questionId: "accumulator-role", score: 1, feedback: "understood", evaluatedBy: "heuristic" as const },
+    ];
+    const arraysViva = updateVivaMastery(
+      [{ conceptId: "loops", probability: 0.5 }],
+      evaluations,
+      new Date("2026-01-01T00:00:00Z"),
+      false,
+      ["arrays"],
+    );
+    expect(arraysViva.mastery.find((item) => item.conceptId === "arrays")?.probability).toBeGreaterThan(0.2);
+    expect(arraysViva.mastery.find((item) => item.conceptId === "loops")?.probability).toBe(0.5);
+
+    const multiConcept = updateVivaMastery([], evaluations, new Date("2026-01-01T00:00:00Z"), false, ["loops", "conditionals"]);
+    expect(multiConcept.mastery.map((item) => item.conceptId).sort()).toEqual(["conditionals", "loops"]);
+  });
+
   it("does not apply another BKT update after this mission's viva was counted", () => {
     const previous = [{ conceptId: "loops", probability: 0.5 }];
     const duplicate = updateVivaMastery(previous, [
