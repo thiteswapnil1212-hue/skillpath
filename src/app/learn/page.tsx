@@ -88,6 +88,19 @@ export default async function LearningPage() {
         </aside>
       </div>
 
+      <section className="mt-8">
+        <p className="eyebrow text-brand">Read the idea first</p>
+        <h2 className="mt-2 text-2xl font-semibold tracking-[-.04em] text-white">Concept notes</h2>
+        <p className="mt-2 max-w-xl text-sm leading-6 text-white/50">Short lesson notes for every concept — the same material the study-hint mentor searches. Read one, then practise it in the arena.</p>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {CONCEPT_GRAPH.map((concept) => <Link key={concept.id} href={`/learn/${concept.id}`} className="rounded-2xl border border-white/10 bg-[#111619] p-5 transition hover:border-brand/50">
+            <span className="block text-base font-bold text-white">{concept.title}</span>
+            <span className="mt-1 block text-sm leading-6 text-white/50">{concept.description}</span>
+            <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-brand">Read the note <ArrowRight size={13} /></span>
+          </Link>)}
+        </div>
+      </section>
+
       <div className="mt-8"><VisualExplanationSection guides={visualGuides} /></div>
     </PageLayout>
   );
