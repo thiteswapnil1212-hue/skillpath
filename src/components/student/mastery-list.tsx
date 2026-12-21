@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Clock3, Sparkles } from "lucide-react";
-import { CONCEPT_GRAPH, selectNextMission } from "@/features/adaptive-learning";
+import { CONCEPT_GRAPH, recommendNextMission } from "@/features/adaptive-learning";
 import { LEARNING_MISSIONS, ARENA_MISSION_DETAILS, conceptTitle } from "@/data/learning";
 import { LEARNING_CONFIG } from "@/config/learning";
 import { readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
@@ -44,9 +44,11 @@ export function MasteryList({ learnerId, demoMode = false }: { learnerId: string
 
   const byId = new Map(mastery.map((item) => [item.conceptId, item]));
   const missionMastery = useMemo(() => Object.fromEntries(mastery.map((item) => [item.conceptId, item.probability])) as Record<ConceptId, number>, [mastery]);
-  const nextMission = mastery.length > 0
-    ? selectNextMission(LEARNING_MISSIONS, missionMastery, LEARNING_CONFIG.masteryThreshold)?.mission ?? null
+  const recommendation = mastery.length > 0
+    ? recommendNextMission(LEARNING_MISSIONS, missionMastery, LEARNING_CONFIG.masteryThreshold)
     : null;
+  const nextMission = recommendation?.kind === "mission" ? recommendation.mission : null;
+  const allMastered = recommendation?.kind === "all-mastered";
   const completedMissions = LEARNING_MISSIONS.filter((mission) => (byId.get(mission.conceptId)?.probability ?? 0) >= LEARNING_CONFIG.masteryThreshold);
   return (
     <SectionCard>
@@ -73,6 +75,10 @@ export function MasteryList({ learnerId, demoMode = false }: { learnerId: string
         <p className="mt-1 text-xs leading-5 text-muted">{nextMission.description}</p>
         <p className="mt-2 inline-flex items-center gap-1 text-[10px] text-muted"><Clock3 size={12} /> {nextMission.estimatedMinutes} min · {conceptTitle(nextMission.conceptId)} · lowest mastery with unlocked prerequisites</p>
         <Link href={nextMission.id in ARENA_MISSION_DETAILS ? `/arena?mission=${nextMission.id}` : "/arena"} className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-brand hover:text-brand-dark">Open practice space <ArrowRight size={14} /></Link>
+      </div>}
+      {allMastered && <div className="mt-5 rounded-xl border border-brand/25 bg-brand/[.06] p-4">
+        <p className="text-sm font-bold text-ink">All six concepts are at the mastery bar.</p>
+        <p className="mt-1 text-xs leading-5 text-muted">Revisit any arena mission to keep the estimates honest — they fade without practice.</p>
       </div>}
       <p className="mt-5 border-t border-[var(--line)] pt-4 text-xs leading-5 text-muted">Values update after check-ins in this browser and completed assignments.</p>
       <Link href="/assessment" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-brand hover:text-brand-dark">Take a quick check-in <ArrowRight size={15} /></Link>
