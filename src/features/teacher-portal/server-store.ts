@@ -399,46 +399,4 @@ export async function listLearnerAttempts(learnerId: string, demoMode = false): 
   return (attempts ?? []).map((attempt) => rowToAttempt(attempt as Record<string, unknown>, responsesByAttempt.get(String(attempt.id)) ?? []));
 }
 
-export async function listTeacherAttempts(ownerId: string): Promise<{ attempts: AttemptRecord[]; profiles: Array<{ id: string; email: string; createdAt: string; lastActivityAt: string }> }> {
-  const supabase = await supabaseFor(ownerId);
-  if (!supabase) {
-    const state = await readDemoState();
-    const assignmentIds = new Set(state.assignments.filter((assignment) => assignment.ownerId === ownerId).map((assignment) => assignment.id));
-    const profiles = await listDemoStudentProfiles();
-    const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
-    const attempts = state.attempts.filter((attempt) => assignmentIds.has(attempt.assignmentId) && profileById.has(attempt.learnerId)).sort((left, right) => right.submittedAt.localeCompare(left.submittedAt));
-    return { attempts, profiles: profiles.filter((profile) => attempts.some((attempt) => attempt.learnerId === profile.id)) };
-  }
-
-  const { data: quizzes, error: quizError } = await supabase.from("quiz_sets").select("id").eq("owner_id", ownerId);
-  if (quizError) throw new Error(`Could not read teacher quiz sets: ${quizError.message}`);
-  const quizIds = (quizzes ?? []).map((quiz) => String(quiz.id));
-  if (quizIds.length === 0) return { attempts: [], profiles: [] };
-  const { data: attemptRows, error: attemptError } = await supabase.from("quiz_attempts").select("*").in("quiz_set_id", quizIds).order("submitted_at", { ascending: false });
-  if (attemptError) throw new Error(`Could not read teacher attempts: ${attemptError.message}`);
-  const attemptIds = (attemptRows ?? []).map((attempt) => String(attempt.id));
-  const learnerIds = [...new Set((attemptRows ?? []).map((attempt) => String(attempt.learner_id)))];
-  const [{ data: responseRows, error: responseError }, { data: profileRows, error: profileError }] = await Promise.all([
-    attemptIds.length > 0 ? supabase.from("quiz_responses").select("*").in("attempt_id", attemptIds) : Promise.resolve({ data: [], error: null }),
-    learnerIds.length > 0 ? supabase.from("student_profiles").select("id,email,created_at,last_activity_at").in("id", learnerIds) : Promise.resolve({ data: [], error: null }),
-  ]);
-  if (responseError) throw new Error(`Could not read teacher responses: ${responseError.message}`);
-  if (profileError) throw new Error(`Could not read teacher student profiles: ${profileError.message}`);
-  const responsesByAttempt = new Map<string, Array<Record<string, unknown>>>();
-  for (const response of responseRows ?? []) {
-    const attemptId = String(response.attempt_id);
-    responsesByAttempt.set(attemptId, [...(responsesByAttempt.get(attemptId) ?? []), response as Record<string, unknown>]);
-  }
-  const attempts = (attemptRows ?? []).map((attempt) => rowToAttempt(attempt as Record<string, unknown>, responsesByAttempt.get(String(attempt.id)) ?? []));
-  const profiles = (profileRows ?? []).map((profile) => ({ id: String(profile.id), email: String(profile.email), createdAt: String(profile.created_at), lastActivityAt: String(profile.last_activity_at) }));
-  if (process.env.NODE_ENV !== "production" && process.env.STUDENT_DEMO_MODE === "true") {
-    const local = await readDemoState();
-    const demoProfiles = await listDemoStudentProfiles();
-    const demoAttempts = local.attempts.filter((attempt) => quizIds.includes(attempt.assignmentId));
-    attempts.push(...demoAttempts);
-    profiles.push(...demoProfiles.filter((profile) => demoAttempts.some((attempt) => attempt.learnerId === profile.id)));
-  }
-  return { attempts: attempts.sort((left, right) => right.submittedAt.localeCompare(left.submittedAt)), profiles };
-}
-
 export type { AttemptRecord };
