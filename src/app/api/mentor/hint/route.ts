@@ -1,7 +1,13 @@
 import { buildMentorHintWithGenerated } from "@/features/ai-mentor";
 import { apiFailure, apiSuccess } from "@/types/api";
+import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function POST(request: Request): Promise<Response> {
+  // Generous for normal study use; this only stops runaway clients from
+  // spending model quota in a loop.
+  const limit = checkRateLimit(rateLimitKey(request, "mentor-hint"), 30, 60_000);
+  if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds);
+
   let body: unknown;
   try {
     body = await request.json();
