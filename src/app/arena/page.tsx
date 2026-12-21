@@ -21,19 +21,20 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
   const arenaMissions = LEARNING_MISSIONS.filter((item) => item.id in ARENA_MISSION_DETAILS);
   const missionIndex = Math.max(0, arenaMissions.findIndex((item) => item.id === mission.id));
   const previousMission = missionIndex > 0 ? arenaMissions[missionIndex - 1] : null;
+  // Mission of the day: deterministic date seed — the same pick for
+  // everyone today, no fake personalisation.
+  const missionOfTheDay = arenaMissions[Math.floor(Date.now() / 86_400_000) % arenaMissions.length];
   const nextMission = missionIndex < arenaMissions.length - 1 ? arenaMissions[missionIndex + 1] : null;
   return <PageLayout>
     <Link href="/student" className="mb-6 inline-flex items-center gap-1.5 text-xs font-bold text-muted hover:text-brand"><ArrowLeft size={14} /> Student workspace</Link>
     <PageIntro eyebrow="Coding arena" title={mission.title} description={mission.description} />
     <div className="mb-6">
+      <p className="mb-3 text-[11px] font-semibold text-muted">Mission of the day: {missionOfTheDay.id === mission.id ? <span className="text-brand">{missionOfTheDay.title} — you are on it</span> : <Link href={`/arena?mission=${missionOfTheDay.id}`} className="font-bold text-brand hover:underline">{missionOfTheDay.title}</Link>} <span className="text-white/30">(same pick for everyone today)</span></p>
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <p className="eyebrow">Mission {missionIndex + 1} of {arenaMissions.length}</p>
         <p className="text-[11px] font-semibold text-muted">{mission.estimatedMinutes} min · {mission.difficulty}</p>
       </div>
-      <div className="h-1 overflow-hidden rounded-full bg-white/10" role="presentation">
-        <div className="h-full rounded-full bg-gradient-to-r from-brand-dark to-brand transition-all" style={{ width: `${((missionIndex + 1) / arenaMissions.length) * 100}%` }} />
-      </div>
-      <MissionPicker missions={arenaMissions.map((item) => ({ id: item.id, title: item.title, estimatedMinutes: item.estimatedMinutes }))} currentMissionId={mission.id} learnerId={session?.id} />
+      <MissionPicker missions={arenaMissions.map((item) => ({ id: item.id, title: item.title, estimatedMinutes: item.estimatedMinutes, conceptId: item.conceptId, difficulty: item.difficulty }))} currentMissionId={mission.id} learnerId={session?.id} />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         {previousMission ? <Link href={`/arena?mission=${previousMission.id}`} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted transition hover:border-brand/50 hover:text-ink"><ArrowLeft size={13} /> Previous: {previousMission.title}</Link> : <span />}
         {nextMission ? <Link href={`/arena?mission=${nextMission.id}`} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted transition hover:border-brand/50 hover:text-ink">Next: {nextMission.title} <ArrowRight size={13} /></Link> : <span className="text-xs font-semibold text-muted">Last mission in the arena</span>}
