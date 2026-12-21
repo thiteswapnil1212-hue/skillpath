@@ -29,15 +29,15 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
     <Link href="/student" className="mb-6 inline-flex items-center gap-1.5 text-xs font-bold text-muted hover:text-brand"><ArrowLeft size={14} /> Student workspace</Link>
     <PageIntro eyebrow="Coding arena" title={mission.title} description={mission.description} />
     <div className="mb-6">
-      <p className="mb-3 text-[11px] font-semibold text-muted">Mission of the day: {missionOfTheDay.id === mission.id ? <span className="text-brand">{missionOfTheDay.title} — you are on it</span> : <Link href={`/arena?mission=${missionOfTheDay.id}`} className="font-bold text-brand hover:underline">{missionOfTheDay.title}</Link>} <span className="text-white/30">(same pick for everyone today)</span></p>
+      <p className="glass-card mb-3 inline-flex flex-wrap items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-semibold text-muted">Mission of the day: {missionOfTheDay.id === mission.id ? <span className="text-brand">{missionOfTheDay.title} — you are on it</span> : <Link href={`/arena?mission=${missionOfTheDay.id}`} className="font-bold text-brand hover:underline">{missionOfTheDay.title}</Link>} <span className="text-white/30">(same pick for everyone today)</span></p>
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <p className="eyebrow">Mission {missionIndex + 1} of {arenaMissions.length}</p>
         <p className="text-[11px] font-semibold text-muted">{mission.estimatedMinutes} min · {mission.difficulty}</p>
       </div>
       <MissionPicker missions={arenaMissions.map((item) => ({ id: item.id, title: item.title, estimatedMinutes: item.estimatedMinutes, conceptId: item.conceptId, difficulty: item.difficulty }))} currentMissionId={mission.id} learnerId={session?.id} />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        {previousMission ? <Link href={`/arena?mission=${previousMission.id}`} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted transition hover:border-brand/50 hover:text-ink"><ArrowLeft size={13} /> Previous: {previousMission.title}</Link> : <span />}
-        {nextMission ? <Link href={`/arena?mission=${nextMission.id}`} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted transition hover:border-brand/50 hover:text-ink">Next: {nextMission.title} <ArrowRight size={13} /></Link> : <span className="text-xs font-semibold text-muted">Last mission in the arena</span>}
+        {previousMission ? <Link href={`/arena?mission=${previousMission.id}`} className="pill-pop inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted hover:border-brand/50 hover:text-ink"><ArrowLeft size={13} /> Previous: {previousMission.title}</Link> : <span />}
+        {nextMission ? <Link href={`/arena?mission=${nextMission.id}`} className="pill-pop inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted hover:border-brand/50 hover:text-ink">Next: {nextMission.title} <ArrowRight size={13} /></Link> : <span className="text-xs font-semibold text-muted">Last mission in the arena</span>}
       </div>
     </div>
     <div className="grid gap-5 xl:grid-cols-[330px_1fr]">
