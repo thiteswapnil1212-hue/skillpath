@@ -36,11 +36,21 @@ describe("JavaScript worker client", () => {
     const pending = client.runJavaScript("console.log(42)");
     const worker = MockWorker.last;
 
-    expect(worker?.message).toEqual({ id: 1, code: "console.log(42)" });
+    expect(worker?.message).toEqual({ id: 1, code: "console.log(42)", stdin: "" });
     worker?.onmessage?.({ data: { id: 1, ok: true, output: "42" } } as MessageEvent);
     await expect(pending).resolves.toEqual({ output: "42" });
     expect(worker?.terminated).toBe(true);
     expect(client.getJavaScriptStatus()).toBe("idle");
+  });
+
+  it("passes standard input through to the worker", async () => {
+    const client = await import("@/lib/js/js-client");
+    const pending = client.runJavaScript("console.log(input())", 12_000, "hello\nworld");
+    const worker = MockWorker.last;
+
+    expect(worker?.message).toEqual({ id: 1, code: "console.log(input())", stdin: "hello\nworld" });
+    worker?.onmessage?.({ data: { id: 1, ok: true, output: "hello" } } as MessageEvent);
+    await expect(pending).resolves.toEqual({ output: "hello" });
   });
 
   it("terminates an infinite-loop worker after the execution limit", async () => {
