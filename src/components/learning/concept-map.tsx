@@ -51,14 +51,14 @@ export function ConceptMap({ concepts, mastery }: { concepts: readonly Concept[]
     router.push(arenaMission ? `/arena?mission=${arenaMission.id}` : "/arena");
   }
 
-  return <div className="relative rounded-2xl border border-white/10 bg-[#0b0e10] p-3 sm:min-h-[540px] sm:p-5">
+  return <div className="glass-card aurora relative overflow-hidden rounded-2xl p-3 sm:min-h-[540px] sm:p-5">
     <div className="pointer-events-none absolute inset-0 opacity-35 [background-image:linear-gradient(rgba(255,255,255,.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.04)_1px,transparent_1px)] [background-size:44px_44px]" />
     <div className="relative space-y-2 sm:hidden">
       {concepts.map((concept) => {
         const percent = Math.round((mastery[concept.id] ?? 0) * 100);
         const locked = !unlocked[concept.id];
         const isFrontier = frontier === concept.id;
-        return <button type="button" key={concept.id} onClick={() => openConcept(concept.id)} onFocus={() => setActive(concept.id)} onBlur={() => setActive(null)} className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[.02] px-4 py-3 text-left">
+        return <button type="button" key={concept.id} onClick={() => openConcept(concept.id)} onFocus={() => setActive(concept.id)} onBlur={() => setActive(null)} className={`pill-pop flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left ${isFrontier ? "border-brand/50 bg-brand/[.07] shadow-[0_0_24px_rgba(232,185,106,.18)]" : "border-white/10 bg-white/[.02]"}`}>
           {locked ? <LockKeyhole size={15} className="shrink-0 text-white/45" /> : <span className="w-10 shrink-0 text-sm font-bold text-brand">{percent}%</span>}
           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-white">{concept.title}</span><span className="block text-[11px] leading-4 text-white/45">{locked ? lockReason(concept) : isFrontier ? "Your next frontier" : "Continue in arena"}</span></span>
           <span className="shrink-0 text-[11px] font-bold text-brand">{locked ? "Check-in →" : "Continue →"}</span>
@@ -81,7 +81,7 @@ export function ConceptMap({ concepts, mastery }: { concepts: readonly Concept[]
         const isFrontier = frontier === concept.id;
         const isActive = active === concept.id;
         return <g key={concept.id} transform={`translate(${point.x}, ${point.y})`} className="cursor-pointer" role="button" tabIndex={0} aria-label={`${concept.title}, ${locked ? lockReason(concept) : `${percent}% mastery`}`} onClick={() => openConcept(concept.id)} onFocus={() => setActive(concept.id)} onBlur={() => setActive(null)} onMouseEnter={() => setActive(concept.id)} onMouseLeave={() => setActive(null)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openConcept(concept.id); } }}>
-          <motion.circle r="46" fill={locked ? "#111518" : "#151b1e"} stroke={isActive ? "rgba(255,255,255,.65)" : "rgba(255,255,255,.08)"} strokeWidth="1" animate={isFrontier && !reduceMotion ? { scale: [1, 1.06, 1], opacity: [0.92, 1, 0.92] } : undefined} transition={isFrontier && !reduceMotion ? { duration: 2.2, repeat: Infinity, ease: "easeInOut" } : undefined} />
+          <motion.circle r="46" className={isFrontier ? "frontier-glow" : undefined} fill={locked ? "#111518" : "#151b1e"} stroke={isFrontier ? "rgba(232,185,106,.8)" : isActive ? "rgba(255,255,255,.65)" : "rgba(255,255,255,.08)"} strokeWidth="1" animate={isFrontier && !reduceMotion ? { scale: [1, 1.06, 1], opacity: [0.92, 1, 0.92] } : undefined} transition={isFrontier && !reduceMotion ? { duration: 2.2, repeat: Infinity, ease: "easeInOut" } : undefined} />
           <circle r="34" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="5" />
           <motion.circle r="34" fill="none" stroke={locked ? "rgba(255,255,255,.22)" : percent >= 65 ? "#e8b96a" : "#b58c4a"} strokeWidth="5" strokeLinecap="round" strokeDasharray={circumference} initial={{ strokeDashoffset: circumference }} animate={{ strokeDashoffset: locked ? circumference : circumference * (1 - percent / 100) }} transition={{ duration: 0.9, delay: index * 0.1, type: "spring", stiffness: 120, damping: 20 }} transform="rotate(-90)" />
           {locked ? <foreignObject x="-12" y="-12" width="24" height="24"><div className="grid size-6 place-items-center text-white/45"><LockKeyhole size={15} /></div></foreignObject> : <text textAnchor="middle" dominantBaseline="central" className="fill-white text-[12px] font-semibold">{percent}%</text>}
