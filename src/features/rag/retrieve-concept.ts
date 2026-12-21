@@ -33,3 +33,8 @@ export function retrieveConceptNotes(query: string, limit = 2): RetrievedNote[] 
     .sort((a, b) => b.score - a.score || a.note.id.localeCompare(b.note.id))
     .slice(0, Math.max(0, limit));
 }
+
+/** Direct lookup by concept id (used for mission-aware mentor context). */
+export function getConceptNote(conceptId: string): ConceptNote | undefined {
+  return NOTES.find((note) => note.id === conceptId);
+}
