@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { Check, GitBranch, Layers3, Sparkles } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/text-animation";
+import { TiltCard } from "@/components/ui/tilt-card";
 import { LEARNING_MISSIONS } from "@/data/learning";
 import { SUPPORTED_CODE_LANGUAGES } from "@/features/code-execution/validation";
 
@@ -48,7 +49,7 @@ export function TryDemoButton() {
     }
   }
   return <span className="inline-flex flex-col items-start gap-1.5">
-    <button type="button" onClick={() => void startDemo()} disabled={pending} className="inline-flex items-center gap-2 border border-white/25 px-5 py-3.5 text-sm font-semibold text-white transition hover:border-brand hover:bg-white/[.06] disabled:opacity-60">
+    <button type="button" onClick={() => void startDemo()} disabled={pending} className="cta-shine inline-flex items-center gap-2 border border-white/25 px-5 py-3.5 text-sm font-semibold text-white transition hover:border-brand hover:bg-white/[.06] disabled:opacity-60">
       {pending ? "Starting demo…" : "Try demo"}
     </button>
     {error && <span role="alert" className="text-xs text-[#ffb3aa]">{error}</span>}
@@ -67,12 +68,12 @@ export function HowItWorks() {
     { number: "02", title: "Practice", description: "Work through focused missions with hints at the right level." },
     { number: "03", title: "Master", description: "Build a durable map of concepts and what to revisit next." },
   ];
-  return <div className="relative grid gap-8 md:grid-cols-3"><motion.svg className="pointer-events-none absolute left-[11%] right-[11%] top-6 hidden h-10 w-[78%] md:block" viewBox="0 0 800 40" fill="none" aria-hidden="true"><motion.path d="M8 20H792" stroke="rgba(232,185,106,.5)" strokeWidth="1" strokeDasharray="4 8" initial={{ pathLength: 0 }} whileInView={{ pathLength: 1 }} viewport={{ once: true, amount: 0.15 }} transition={{ duration: 1.2, ease: "easeOut" }} /></motion.svg>{steps.map((step, index) => <motion.article key={step.number} className="group relative rounded-2xl border border-white/10 bg-white/[.025] p-6 transition-colors hover:-translate-y-1 hover:border-brand/40 hover:bg-brand/[.04]" initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.15 }} transition={{ type: "spring", stiffness: 120, damping: 20, delay: index * 0.08 }}><span className="relative z-10 grid size-10 place-items-center rounded-full border border-brand/40 bg-canvas text-xs font-bold text-brand shadow-[0_0_24px_rgba(232,185,106,.14)]">{step.number}</span><h3 className="mt-12 text-xl font-medium text-white">{step.title}</h3><p className="mt-3 text-sm leading-6 text-white/45">{step.description}</p></motion.article>)}</div>;
+  return <div className="relative grid gap-8 md:grid-cols-3"><motion.svg className="pointer-events-none absolute left-[11%] right-[11%] top-6 hidden h-10 w-[78%] md:block" viewBox="0 0 800 40" fill="none" aria-hidden="true"><motion.path d="M8 20H792" stroke="rgba(232,185,106,.5)" strokeWidth="1" strokeDasharray="4 8" initial={{ pathLength: 0 }} whileInView={{ pathLength: 1 }} viewport={{ once: true, amount: 0.15 }} transition={{ duration: 1.2, ease: "easeOut" }} /></motion.svg>{steps.map((step, index) => <motion.article key={step.number} className="glass-card group relative rounded-2xl p-6 transition-colors hover:border-brand/40" initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.15 }} transition={{ type: "spring", stiffness: 120, damping: 20, delay: index * 0.08 }}><span className="relative z-10 grid size-10 place-items-center rounded-full border border-brand/40 bg-canvas text-xs font-bold text-brand shadow-[0_0_24px_rgba(232,185,106,.14)]">{step.number}</span><h3 className="mt-12 text-xl font-medium text-white">{step.title}</h3><p className="mt-3 text-sm leading-6 text-white/45">{step.description}</p></motion.article>)}</div>;
 }
 
 export function FeatureCard({ index, title, description }: { index: string; title: string; description: string }) {
   const Icon = index === "01" ? Layers3 : index === "02" ? GitBranch : Sparkles;
-  return <motion.article className="group rounded-2xl border border-white/10 bg-white/[.025] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-brand/40 hover:shadow-[0_18px_60px_rgba(232,185,106,.08)]" initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.15 }} transition={{ type: "spring", stiffness: 120, damping: 20, delay: Number(index) * 0.07 }}><div className="flex items-center justify-between"><span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-brand"><Icon size={17} /></span><span className="text-[10px] font-bold tracking-[.18em] text-white/30">{index}</span></div><h3 className="mt-10 text-lg font-semibold text-white">{title}</h3><p className="mt-3 text-sm leading-6 text-white/45">{description}</p></motion.article>;
+  return <TiltCard><motion.article className="glass-card gradient-border group h-full rounded-2xl p-6 transition-shadow hover:shadow-[0_24px_70px_rgba(232,185,106,.14)]" initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.15 }} transition={{ type: "spring", stiffness: 120, damping: 20, delay: Number(index) * 0.07 }}><div className="flex items-center justify-between"><span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-brand"><Icon size={17} /></span><span className="text-[10px] font-bold tracking-[.18em] text-white/30">{index}</span></div><h3 className="mt-10 text-lg font-semibold text-white">{title}</h3><p className="mt-3 text-sm leading-6 text-white/45">{description}</p></motion.article></TiltCard>;
 }
 
 export function RecommendationMeta() {
