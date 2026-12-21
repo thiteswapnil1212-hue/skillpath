@@ -385,25 +385,33 @@ export function evaluateVivaAnswers(sourceCode: string, answers: readonly VivaAn
   });
 }
 
+// Credits the viva result to the concepts of the mission that was actually
+// submitted (MISSION_CONCEPTS), not always "loops" — a viva on an arrays or
+// variables mission must move that concept's estimate. The default keeps
+// the historical countDown behaviour for callers without a mission.
 export function updateVivaMastery(
   currentMastery: readonly ConceptMastery[],
   evaluations: readonly VivaEvaluation[],
   now = new Date(),
   alreadyCounted = false,
+  conceptIds: readonly string[] = ["loops"],
 ): VivaMasteryUpdate {
   if (evaluations.length === 0) throw new TypeError("At least one viva evaluation is required.");
   const understandingScore = evaluations.reduce((sum, evaluation) => sum + evaluation.score, 0) / evaluations.length;
   if (alreadyCounted) {
     return { understandingScore, mastery: [...currentMastery], masteryCounted: false };
   }
-  const previous = currentMastery.find((item) => item.conceptId === "loops") ?? {
-    conceptId: "loops",
-    probability: LEARNING_CONFIG.bkt.initialMastery,
-  };
-  const updated = updateConceptMastery(previous, understandingScore >= 0.6, LEARNING_CONFIG.bkt, now);
+  const mastery = new Map(currentMastery.map((item) => [item.conceptId, item]));
+  for (const conceptId of conceptIds) {
+    const previous = mastery.get(conceptId) ?? {
+      conceptId,
+      probability: LEARNING_CONFIG.bkt.initialMastery,
+    };
+    mastery.set(conceptId, updateConceptMastery(previous, understandingScore >= 0.6, LEARNING_CONFIG.bkt, now));
+  }
   return {
     understandingScore,
-    mastery: [...currentMastery.filter((item) => item.conceptId !== "loops"), updated],
+    mastery: [...mastery.values()],
     masteryCounted: true,
   };
 }
