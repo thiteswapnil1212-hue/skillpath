@@ -2,36 +2,90 @@
   {
     "id": "variables",
     "title": "Variables and values",
-    "keywords": ["variable", "assign", "value", "let", "const", "update", "store"],
+    "keywords": [
+      "variable",
+      "assign",
+      "value",
+      "let",
+      "const",
+      "update",
+      "store"
+    ],
     "excerpt": "A variable gives a value a name. Assignment updates which value that name refers to.",
-    "body": "Use `let` when the binding will change and `const` when it will not be reassigned. In `score = score + 1`, the right side is evaluated first, then the result is stored back in score."
+    "body": "Use `let` when the binding will change and `const` when it will not be reassigned. In `score = score + 1`, the right side is evaluated first, then the result is stored back in score. A variable name should say what the value means: `totalMarks` is clearer than `x`. Updating a variable does not change copies made earlier \u2014 if `backup = score` ran before the update, backup still holds the old value."
   },
   {
     "id": "conditionals",
     "title": "Making decisions with conditions",
-    "keywords": ["if", "else", "condition", "boolean", "true", "false", "branch"],
+    "keywords": [
+      "if",
+      "else",
+      "condition",
+      "boolean",
+      "true",
+      "false",
+      "branch"
+    ],
     "excerpt": "An if statement runs its block only when its boolean condition is true.",
-    "body": "Comparisons such as `count > 0` produce a boolean. An `else` branch handles the case where the condition is false. Check boundary values such as zero to catch off-by-one mistakes."
+    "body": "Comparisons such as `count > 0` produce a boolean. An `else` branch handles the case where the condition is false. Check boundary values such as zero to catch off-by-one mistakes. When several cases are possible, chain them with `else if` and order them from the most specific to the most general, because only the first matching branch runs. Use `&&` when both conditions must hold and `||` when either one is enough."
   },
   {
     "id": "loops",
     "title": "Loops and iteration",
-    "keywords": ["loop", "iterate", "for", "while", "repeat", "counter", "infinite"],
+    "keywords": [
+      "loop",
+      "iterate",
+      "for",
+      "while",
+      "repeat",
+      "counter",
+      "infinite"
+    ],
     "excerpt": "A loop repeats a block while its continuation condition allows another iteration.",
-    "body": "For a counted loop, check the initial value, stopping condition, and update step. A loop with `i < 4` and `i` starting at zero visits 0, 1, 2, and 3."
+    "body": "For a counted loop, check the initial value, stopping condition, and update step. A loop with `i < 4` and `i` starting at zero visits 0, 1, 2, and 3. If the update step never moves the counter toward the stopping condition, the loop runs forever. A `while` loop suits situations where the number of repetitions is not known in advance, such as reading input until a sentinel value appears. Trace the counter by hand for the first and last iteration to catch off-by-one errors."
   },
   {
     "id": "arrays",
     "title": "Arrays and collections",
-    "keywords": ["array", "list", "index", "element", "collection", "length"],
+    "keywords": [
+      "array",
+      "list",
+      "index",
+      "element",
+      "collection",
+      "length"
+    ],
     "excerpt": "Arrays store ordered values, and JavaScript array indexes start at zero.",
-    "body": "An array with length 3 has valid indexes 0, 1, and 2. Use the length property to reason about bounds, and remember that reading beyond the final index does not return another element."
+    "body": "An array with length 3 has valid indexes 0, 1, and 2. Use the length property to reason about bounds, and remember that reading beyond the final index does not return another element. The last element lives at index `length - 1`. Arrays keep values in order, so position carries meaning: the first element is not interchangeable with the last. Adding an element grows the length by one; removing one shrinks it."
   },
   {
     "id": "functions",
     "title": "Functions and reusable behavior",
-    "keywords": ["function", "parameter", "argument", "return", "input", "output"],
+    "keywords": [
+      "function",
+      "parameter",
+      "argument",
+      "return",
+      "input",
+      "output"
+    ],
     "excerpt": "A function can take inputs through parameters and send a result back with return.",
-    "body": "Calling a function runs its body. `return` gives the caller a value and ends that function call. A parameter is the name in the definition; an argument is the value passed at a call site."
+    "body": "Calling a function runs its body. `return` gives the caller a value and ends that function call. A parameter is the name in the definition; an argument is the value passed at a call site. A function that returns a value can be used inside a larger expression, while a function without `return` gives back `undefined` in JavaScript and `None` in Python. Small functions with one job are easier to test than one long function that does everything."
+  },
+  {
+    "id": "array-iteration",
+    "title": "Iterating over arrays",
+    "keywords": [
+      "traverse",
+      "visit",
+      "accumulator",
+      "running",
+      "transform",
+      "filter",
+      "map",
+      "walk"
+    ],
+    "excerpt": "Array iteration visits each element in order, often building a running result such as a total or a count.",
+    "body": "To summarise a collection, start an accumulator before the loop \u2014 `total = 0` for a sum, `count = 0` for a count \u2014 then update it once per element inside the loop. Read the accumulator only after the loop finishes; inside the loop it holds a partial result. The same walk can filter (keep elements that pass a test) or transform (build a new array from each element). An empty array runs the loop zero times, so the accumulator keeps its starting value, which is why the starting value must be the right answer for an empty collection."
   }
 ]
