@@ -13,6 +13,7 @@ import { generateGenericVivaQuestions, generateVivaQuestions } from "@/features/
 import { readBoundedJson } from "@/features/code-execution/handler";
 import { validateCodeExecutionRequest } from "@/features/code-execution/validation";
 import { persistenceErrorDetails } from "@/lib/persistence";
+import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 
 interface VivaEvaluateRequest {
   language: "typescript" | "javascript" | "python";
@@ -68,6 +69,11 @@ function parseVivaRequest(value: unknown): VivaEvaluateRequest | null {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  // Generous for normal study use; this only stops runaway clients from
+  // hammering evaluation and mastery persistence in a loop.
+  const limit = checkRateLimit(rateLimitKey(request, "viva-evaluate"), 30, 60_000);
+  if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds);
+
   const parsed = await readBoundedJson(request);
   if (!parsed.ok) return Response.json(parsed.error, { status: parsed.status });
 
