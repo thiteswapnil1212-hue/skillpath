@@ -27,6 +27,7 @@ export interface AssessmentQuestion {
   prompt: string;
   choices: { id: string; text: string }[];
   conceptId: ConceptId;
+  difficulty?: "starter" | "developing" | "stretch";
 }
 
 export interface AssessmentAnswer {
