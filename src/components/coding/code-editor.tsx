@@ -497,7 +497,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
       })));
       const current = readLocalMasteryRecord(learnerId);
       const alreadyCounted = hasLocalVivaAttempt(learnerId, activeMissionId);
-      const update = updateVivaMastery(current.mastery, evaluations, new Date(), alreadyCounted);
+      const update = updateVivaMastery(current.mastery, evaluations, new Date(), alreadyCounted, MISSION_CONCEPTS[activeMissionId] ?? ["loops"]);
       writeLocalMasteryRecord(learnerId, { ...current, mastery: update.mastery });
       if (!alreadyCounted) countLocalVivaAttempt(learnerId, activeMissionId);
       localPythonMastery.current = update.mastery;
