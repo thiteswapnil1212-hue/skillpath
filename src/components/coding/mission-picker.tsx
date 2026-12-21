@@ -59,7 +59,7 @@ export function MissionPicker({ missions, currentMissionId, learnerId }: { missi
 
   return <div>
     <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Missions completed" aria-valuemin={0} aria-valuemax={missions.length} aria-valuenow={completedCount} aria-valuetext={`${completedCount} of ${missions.length} missions completed`}>
-      <div className="h-full rounded-full bg-gradient-to-r from-brand-dark to-brand transition-all" style={{ width: `${missions.length > 0 ? (completedCount / missions.length) * 100 : 0}%` }} />
+      <div className="progress-fill-animated h-full rounded-full bg-gradient-to-r from-brand-dark to-brand shadow-[0_0_14px_rgba(232,185,106,.55)]" style={{ width: `${missions.length > 0 ? (completedCount / missions.length) * 100 : 0}%` }} />
     </div>
     <div className="mt-4 flex flex-wrap items-center gap-2">
       <label className="relative inline-flex items-center">
@@ -68,14 +68,14 @@ export function MissionPicker({ missions, currentMissionId, learnerId }: { missi
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search missions…" className="w-44 rounded-full border border-[var(--line)] bg-[var(--panel)] py-2.5 pl-8 pr-3 text-xs font-semibold text-ink outline-none placeholder:text-muted focus:border-brand/60" />
       </label>
       {([["all", "All"], ["remaining", "Remaining"], ["completed", "Completed"]] as const).map(([value, label]) => (
-        <button key={value} type="button" aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)} className={statusFilter === value ? "rounded-full bg-gradient-to-r from-brand-dark to-brand px-3.5 py-2.5 text-xs font-bold text-[#171411]" : "rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted transition hover:border-brand/50 hover:text-ink"}>{label}</button>
+        <button key={value} type="button" aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)} className={statusFilter === value ? "pill-pop rounded-full bg-gradient-to-r from-brand-dark to-brand px-3.5 py-2.5 text-xs font-bold text-[#171411] shadow-[0_8px_24px_rgba(232,185,106,0.35)]" : "pill-pop rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted hover:border-brand/50 hover:text-ink"}>{label}</button>
       ))}
     </div>
     <nav aria-label="Arena missions" className="mt-3 flex flex-wrap gap-2">
       {visibleMissions.map(({ mission: item, index }) => {
         const isCurrent = item.id === currentMissionId;
         const isCompleted = completed.has(item.id);
-        return <Link key={item.id} href={`/arena?mission=${item.id}`} aria-current={isCurrent ? "page" : undefined} aria-label={isCompleted ? `${item.title} (completed)` : item.title} className={isCurrent ? "inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand-dark to-brand px-3.5 py-2.5 text-xs font-bold text-[#171411] shadow-[0_8px_24px_rgba(232,185,106,0.35)] ring-1 ring-brand/60 transition hover:-translate-y-0.5" : "inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted transition hover:-translate-y-0.5 hover:border-brand/50 hover:text-ink"}>
+        return <Link key={item.id} href={`/arena?mission=${item.id}`} aria-current={isCurrent ? "page" : undefined} aria-label={isCompleted ? `${item.title} (completed)` : item.title} className={isCurrent ? "inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand-dark to-brand px-3.5 py-2.5 text-xs font-bold text-[#171411] shadow-[0_8px_24px_rgba(232,185,106,0.35)] ring-1 ring-brand/60 pill-pop" : "inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3.5 py-2.5 text-xs font-semibold text-muted pill-pop hover:border-brand/50 hover:text-ink"}>
           <span className={isCurrent ? "text-[10px] font-bold text-[#171411]/60" : "text-[10px] font-bold text-white/30"}>{String(index + 1).padStart(2, "0")}</span>
           {item.title}
           {isCompleted ? <Check size={13} aria-hidden="true" className={isCurrent ? "text-[#171411]" : "text-[#9ae0c8]"} /> : null}
