@@ -6,6 +6,7 @@ import {
   saveLearnerMastery,
 } from "@/features/assessments/mastery-store";
 import { evaluateVivaAnswers, updateVivaMastery } from "@/features/viva/viva";
+import { MISSION_CONCEPTS } from "@/features/code-execution/mastery";
 import { apiFailure, apiSuccess } from "@/types/api";
 import type { ConceptMastery, VivaEvaluation } from "@/types/domain";
 import { generateGenericVivaQuestions, generateVivaQuestions } from "@/features/viva/viva";
@@ -103,7 +104,8 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(apiFailure(failure.code, failure.message), { status: failure.status });
   }
 
-  const update = updateVivaMastery(currentMastery, evaluations, new Date(), !claimed);
+  const conceptMissionId = input.missionId === "countdown" ? "loop-count" : input.missionId;
+  const update = updateVivaMastery(currentMastery, evaluations, new Date(), !claimed, MISSION_CONCEPTS[conceptMissionId] ?? ["loops"]);
   if (!claimed) {
     return Response.json(apiSuccess({
       ...update,
