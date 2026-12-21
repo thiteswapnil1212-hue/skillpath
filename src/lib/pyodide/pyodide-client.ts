@@ -22,6 +22,15 @@ type PendingRun = {
 
 const RUNTIME_LOAD_TIMEOUT_MS = 60_000;
 
+/** Defensive cap for worker output: the worker caps itself, but a cached
+ * older worker could still return an unbounded string. */
+export const MAX_PYTHON_OUTPUT_CHARS = 64 * 1024;
+
+export function truncatePythonOutput(output: string): string {
+  if (output.length <= MAX_PYTHON_OUTPUT_CHARS) return output;
+  return output.slice(0, MAX_PYTHON_OUTPUT_CHARS) + "\n[Output truncated at 64 KiB.]";
+}
+
 let worker: Worker | null = null;
 let status: PyodideStatus = "idle";
 let nextRequestId = 1;
@@ -70,7 +79,7 @@ function handleWorkerMessage(event: MessageEvent<WorkerResponse>) {
   status = "ready";
 
   if (message.ok) {
-    pending.resolve({ output: typeof message.output === "string" ? message.output : "" });
+    pending.resolve({ output: truncatePythonOutput(typeof message.output === "string" ? message.output : "") });
   } else {
     pending.resolve({ error: message.error || "The Python program failed." });
   }
@@ -94,7 +103,7 @@ export function getStatus(): PyodideStatus {
   return status;
 }
 
-export function runPython(code: string, timeoutMs = 12_000): Promise<{ output: string } | { error: string }> {
+export function runPython(code: string, timeoutMs = 12_000, stdin = ""): Promise<{ output: string } | { error: string }> {
   return new Promise((resolve) => {
     let activeWorker: Worker;
     try {
@@ -120,7 +129,7 @@ export function runPython(code: string, timeoutMs = 12_000): Promise<{ output: s
     }
 
     try {
-      activeWorker.postMessage({ id, code });
+      activeWorker.postMessage({ id, code, stdin });
     } catch {
       disposeWorker("The local Python runtime could not receive the program.");
     }
