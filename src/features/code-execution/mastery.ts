@@ -18,6 +18,11 @@ export const MISSION_CONCEPTS: Record<string, readonly string[]> = {
   "count-vowels": ["loops"],
   "second-largest": ["array-iteration"],
   "sort-array": ["array-iteration"],
+  "store-a-score": ["variables"],
+  "choose-a-route": ["conditionals"],
+  "array-basics": ["arrays"],
+  "function-helper": ["functions"],
+  "array-walk": ["array-iteration"],
 };
 
 export function updateMissionMasteryFromSubmission(
