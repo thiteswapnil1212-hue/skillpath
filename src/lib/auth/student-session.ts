@@ -13,8 +13,16 @@ export type StudentSession = {
   lastActivityAt?: string;
 };
 
+/**
+ * Demo student access is on by default so the public demo keeps working
+ * with no configuration. Setting STUDENT_DEMO_MODE=false in the deployment
+ * environment turns it off completely: the demo-login route refuses and a
+ * demo cookie no longer resolves to a session. A demo session is always
+ * mode "demo" with a per-browser demo identity — it is never an
+ * authenticated account and its data stays separated from real learners.
+ */
 export function isStudentDemoModeEnabled(): boolean {
-  return true;
+  return process.env.STUDENT_DEMO_MODE !== "false";
 }
 
 export async function getStudentSession(): Promise<StudentSession | null> {
@@ -26,6 +34,7 @@ export async function getStudentSession(): Promise<StudentSession | null> {
     return { id: user.id, email: user.email || "learner", mode: "authenticated" };
   }
 
+  if (!isStudentDemoModeEnabled()) return null;
   const cookieStore = await cookies();
   const id = cookieStore.get(DEMO_STUDENT_COOKIE)?.value;
   if (!id || !studentIdPattern.test(id)) return null;
