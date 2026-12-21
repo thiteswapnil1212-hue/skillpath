@@ -124,9 +124,10 @@ export default function ConceptConstellationCanvas() {
     }
     if (!reduceMotion) window.addEventListener("pointermove", onPointer, { passive: true });
 
+    const mountEl: HTMLDivElement = mount;
     function resize() {
-      const w = mount.clientWidth || 1;
-      const h = mount.clientHeight || 1;
+      const w = mountEl.clientWidth || 1;
+      const h = mountEl.clientHeight || 1;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
