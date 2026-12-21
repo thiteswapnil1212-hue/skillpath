@@ -68,6 +68,29 @@ async function readApi<T>(response: Response): Promise<T> {
   return payload.data;
 }
 
+function formatDueDate(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** Earliest due date across a topic's assignments, with overdue state. */
+function topicDueState(assignments: readonly StudentAssignment[]): { label: string; overdue: boolean } | null {
+  const dueDates = assignments
+    .map((assignment) => assignment.dueAt)
+    .filter((value): value is string => Boolean(value))
+    .map((value) => new Date(value))
+    .filter((date) => !Number.isNaN(date.getTime()))
+    .sort((left, right) => left.getTime() - right.getTime());
+  const earliest = dueDates[0];
+  if (!earliest) return null;
+  const formatted = formatDueDate(earliest.toISOString());
+  if (!formatted) return null;
+  const overdue = earliest.getTime() < Date.now();
+  return { label: overdue ? `Overdue since ${formatted}` : `Due ${formatted}`, overdue };
+}
+
 export function LearningPortal() {
   const [assignments, setAssignments] = useState<StudentAssignment[]>([]);
   const [progress, setProgress] = useState<StudentProgress | null>(null);
@@ -280,7 +303,7 @@ export function LearningPortal() {
         : topics.length === 0 ? <p className="mt-5 border-t border-[var(--line)] pt-4 text-sm text-muted">No topics are published yet. Your teacher’s topics will appear here.</p>
           : <div className="mt-4 divide-y divide-[var(--line)]">{topics.map((topic) => {
             const summary = progress?.topics.find((item) => item.topicId === topic.topicId);
-            return <article key={topic.topicId} className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-2"><div><p className="text-[10px] font-bold uppercase tracking-[.12em] text-brand">{topic.assignments[0]?.subject}</p><h3 className="mt-1 text-sm font-bold text-ink">{topic.assignments.find((assignment) => assignment.learningStage === "diagnostic")?.topic ?? topic.assignments[0]?.topic}</h3><p className="mt-1 text-xs text-muted">{topic.diagnostic?.questions.length ?? 0} diagnostic questions · {topic.practice.reduce((total, assignment) => total + assignment.questions.length, 0)} practice questions</p>{summary?.weakConcepts[0] && <p className="mt-1 text-xs text-amber-300">Revisit: {summary.weakConcepts.map((item) => conceptTitle(item.conceptId)).join(", ")}</p>}</div><div className="flex items-center gap-3"><span className="text-xs text-muted">{summary?.completed ? "Complete" : summary?.started ? "In progress" : "Not started"}</span><button type="button" onClick={() => openTopic(topic.topicId)} className="inline-flex items-center gap-2 border border-[var(--line)] px-3 py-2 text-xs font-semibold text-ink hover:border-brand">Open topic <ArrowRight size={14} /></button></div></article>;
+            return <article key={topic.topicId} className="flex flex-wrap items-center justify-between gap-4 py-4 first:pt-2"><div><p className="text-[10px] font-bold uppercase tracking-[.12em] text-brand">{topic.assignments[0]?.subject}</p><h3 className="mt-1 text-sm font-bold text-ink">{topic.assignments.find((assignment) => assignment.learningStage === "diagnostic")?.topic ?? topic.assignments[0]?.topic}</h3><p className="mt-1 text-xs text-muted">{topic.diagnostic?.questions.length ?? 0} diagnostic questions · {topic.practice.reduce((total, assignment) => total + assignment.questions.length, 0)} practice questions</p>{summary?.weakConcepts[0] && <p className="mt-1 text-xs text-amber-300">Revisit: {summary.weakConcepts.map((item) => conceptTitle(item.conceptId)).join(", ")}</p>}{(() => { const due = topicDueState(topic.assignments); return due ? <p className={`mt-1 text-xs ${due.overdue ? "font-semibold text-[#ffb3aa]" : "text-muted"}`}>{due.label}</p> : null; })()}</div><div className="flex items-center gap-3"><span className="text-xs text-muted">{summary?.completed ? "Complete" : summary?.started ? "In progress" : "Not started"}</span><button type="button" onClick={() => openTopic(topic.topicId)} className="inline-flex items-center gap-2 border border-[var(--line)] px-3 py-2 text-xs font-semibold text-ink hover:border-brand">Open topic <ArrowRight size={14} /></button></div></article>;
           })}</div>}
     </SectionCard>}
 
@@ -290,7 +313,15 @@ export function LearningPortal() {
       {phase === "overview" && <div className="mt-5 space-y-4">
         <p className="text-sm leading-6 text-muted">{activeTopic.visualExplanation?.summary ?? "Your teacher has published this topic. Start with its diagnostic to measure what you already understand."}</p>
         <p className="text-xs text-muted">{activeTopic.diagnostic ? `${activeTopic.diagnostic.questions.length} diagnostic questions` : "No diagnostic has been published for this topic yet."} · {activeTopic.practice.reduce((total, assignment) => total + assignment.questions.length, 0)} follow-up questions available</p>
-        {activeTopic.diagnostic && <button type="button" onClick={startDiagnostic} className="inline-flex items-center gap-2 bg-brand px-4 py-3 text-sm font-bold text-[#171411] hover:bg-brand-dark">Start diagnostic <ArrowRight size={15} /></button>}
+        {(() => { const due = topicDueState(activeTopic.assignments); return due ? <p className={`text-xs ${due.overdue ? "font-semibold text-[#ffb3aa]" : "text-muted"}`}>{due.label}</p> : null; })()}
+        {(() => {
+          const summary = progress?.topics.find((item) => item.topicId === activeTopic.topicId);
+          const diagnosticDone = (summary?.diagnosticAttempts ?? 0) > 0;
+          return <div className="flex flex-wrap gap-3">
+            {activeTopic.practice.length > 0 && (diagnosticDone || !activeTopic.diagnostic) && <button type="button" onClick={startPractice} className="inline-flex items-center gap-2 bg-brand px-4 py-3 text-sm font-bold text-[#171411] hover:bg-brand-dark">{diagnosticDone ? "Continue to practice" : "Start practice"} <ArrowRight size={15} /></button>}
+            {activeTopic.diagnostic && <button type="button" onClick={startDiagnostic} className={diagnosticDone || activeTopic.practice.length === 0 ? "inline-flex items-center gap-2 border border-[var(--line)] px-4 py-3 text-sm font-semibold text-ink hover:border-brand" : "inline-flex items-center gap-2 bg-brand px-4 py-3 text-sm font-bold text-[#171411] hover:bg-brand-dark"}>{diagnosticDone ? "Retake diagnostic" : "Start diagnostic"} <ArrowRight size={15} /></button>}
+          </div>;
+        })()}
       </div>}
 
       {(phase === "diagnostic" || phase === "practice") && activeAssignment && <div className="mt-5 space-y-5">
