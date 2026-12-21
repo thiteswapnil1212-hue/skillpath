@@ -63,7 +63,7 @@ export function getJavaScriptStatus(): JavaScriptStatus {
   return status;
 }
 
-export function runJavaScript(code: string, timeoutMs = 12_000): Promise<{ output: string } | { error: string }> {
+export function runJavaScript(code: string, timeoutMs = 12_000, stdin = ""): Promise<{ output: string } | { error: string }> {
   return new Promise((resolve) => {
     let activeWorker: Worker;
     try {
@@ -80,7 +80,7 @@ export function runJavaScript(code: string, timeoutMs = 12_000): Promise<{ outpu
     }, timeoutMs);
     pendingRuns.set(id, { resolve, timer });
     try {
-      activeWorker.postMessage({ id, code });
+      activeWorker.postMessage({ id, code, stdin });
     } catch {
       disposeWorker("The local JavaScript worker could not receive the program.");
     }
