@@ -15,7 +15,7 @@ interface MentorResponse {
   generatedExplanationAvailable: boolean;
 }
 
-export function MentorPanel() {
+export function MentorPanel({ conceptId, missionTitle }: { conceptId?: string; missionTitle?: string } = {}) {
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -26,7 +26,7 @@ export function MentorPanel() {
     setPending(true);
     setError("");
     try {
-      const response = await fetch("/api/mentor/hint", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query }) });
+      const response = await fetch("/api/mentor/hint", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query, ...(conceptId ? { conceptId } : {}) }) });
       const payload = await response.json() as ApiResponse<MentorResponse>;
       if (!response.ok || !payload.ok) throw new Error(payload.ok ? "Could not prepare a hint." : payload.error.message);
       setAnswer(payload.data);
@@ -42,7 +42,7 @@ export function MentorPanel() {
   const generatedSources = (generated?.relatedConceptIds ?? []).map((id) => titleByNoteId.get(id) ?? id);
 
   return <SectionCard>
-    <div className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[#fff3d7] text-[#a87513]"><MessageCircleQuestion size={19} /></span><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-bold text-ink">Study hint</h2><Badge tone="gray">DETERMINISTIC</Badge></div><p className="mt-1 text-xs leading-5 text-muted">Searches local concept notes and offers a rule-based way to investigate. When a model is configured, it also shows a generated explanation grounded in those same notes.</p></div></div>
+    <div className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[#fff3d7] text-[#a87513]"><MessageCircleQuestion size={19} /></span><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-bold text-ink">Study hint</h2><Badge tone="gray">DETERMINISTIC</Badge></div><p className="mt-1 text-xs leading-5 text-muted">{missionTitle ? `Hints are tuned to this mission (${missionTitle}) and its concept notes. ` : ""}Searches local concept notes and offers a rule-based way to investigate. When a model is configured, it also shows a generated explanation grounded in those same notes.</p></div></div>
     <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={ask}><label htmlFor="mentor-query" className="sr-only">What are you working on?</label><input id="mentor-query" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={2000} required placeholder="e.g. Why does my loop stop early?" className="min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--panel-raised)] px-3.5 py-3 text-sm text-ink placeholder:text-muted" /><MagneticButton className="sm:shrink-0"><button disabled={pending} type="submit" className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-60">{pending ? <LoaderCircle size={15} className="animate-spin" /> : <>Get a hint <ArrowUpRight size={15} /></>}</button></MagneticButton></form>
     {error && <p role="alert" className="mt-3 text-xs text-[#ffb3aa]">{error}</p>}
     {answer && <div className="mt-5 space-y-3">
