@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { motion, useReducedMotion } from "framer-motion";
+import { ConceptConstellation } from "./concept-constellation";
 
 const Canvas = dynamic(() => import("./hero-sculpture-canvas"), { ssr: false });
 export function HeroSculpture() {
@@ -18,6 +19,8 @@ export function HeroSculpture() {
       aria-hidden="true"
       animate={reduceMotion ? undefined : { y: [0, -9, 0], rotate: [0, 0.3, 0] }}
       transition={reduceMotion ? undefined : { duration: 11, repeat: Infinity, ease: "easeInOut" }}
-    />
+    >
+      <ConceptConstellation />
+    </motion.div>
   </>;
 }
