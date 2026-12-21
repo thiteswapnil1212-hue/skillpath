@@ -1,25 +1,36 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  arenaLanguageKey,
   clearCodeDraft,
   codeDraftKey,
+  DEFAULT_EDITOR_SETTINGS,
+  isArenaLanguage,
   markMissionCompleted,
+  MISSION_COMPLETED_EVENT,
+  normalizeEditorSettings,
+  readArenaLanguage,
   readCodeDraft,
   readCompletedMissions,
+  readEditorSettings,
   withCompletedMission,
+  writeArenaLanguage,
   writeCodeDraft,
+  writeEditorSettings,
   writeLocalMasteryRecord,
 } from "@/features/assessments/local-mastery-store";
 
 function installLocalStorageStub() {
   const store = new Map<string, string>();
+  const dispatched: unknown[] = [];
   vi.stubGlobal("window", {
     localStorage: {
       getItem: (key: string) => store.get(key) ?? null,
       setItem: (key: string, value: string) => { store.set(key, value); },
       removeItem: (key: string) => { store.delete(key); },
     },
+    dispatchEvent: (event: unknown) => { dispatched.push(event); return true; },
   });
-  return store;
+  return { store, dispatched };
 }
 
 describe("mission completion record", () => {
@@ -79,5 +90,40 @@ describe("code draft autosave", () => {
     writeCodeDraft("learner-1", "factorial", "python", "python draft");
     expect(readCodeDraft("learner-1", "factorial", "javascript")).toBeNull();
     expect(readCodeDraft("learner-1", "fizzbuzz", "python")).toBeNull();
+  });
+});
+
+describe("arena preferences", () => {
+  beforeEach(() => { installLocalStorageStub(); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("persists the selected language per learner", () => {
+    expect(readArenaLanguage("learner-1")).toBeNull();
+    writeArenaLanguage("learner-1", "python");
+    expect(readArenaLanguage("learner-1")).toBe("python");
+    expect(readArenaLanguage("learner-2")).toBeNull();
+    expect(arenaLanguageKey("learner-1")).toBe("skillpath:arena-language:learner-1");
+  });
+
+  it("rejects unknown stored languages", () => {
+    expect(isArenaLanguage("python")).toBe(true);
+    expect(isArenaLanguage("rust")).toBe(false);
+    expect(isArenaLanguage(null)).toBe(false);
+  });
+
+  it("round-trips editor settings and falls back on invalid values", () => {
+    expect(readEditorSettings("learner-1")).toEqual(DEFAULT_EDITOR_SETTINGS);
+    writeEditorSettings("learner-1", { fontSize: 16, theme: "hc-black", tabSize: 4 });
+    expect(readEditorSettings("learner-1")).toEqual({ fontSize: 16, theme: "hc-black", tabSize: 4 });
+    expect(normalizeEditorSettings({ fontSize: 99, theme: "neon", tabSize: 3 })).toEqual(DEFAULT_EDITOR_SETTINGS);
+    expect(normalizeEditorSettings("junk")).toEqual(DEFAULT_EDITOR_SETTINGS);
+  });
+
+  it("notifies listeners immediately when a mission completes", () => {
+    const { dispatched } = installLocalStorageStub();
+    writeLocalMasteryRecord("learner-1", { mastery: [] });
+    markMissionCompleted("learner-1", "factorial");
+    expect(dispatched).toHaveLength(1);
+    expect((dispatched[0] as Event).type).toBe(MISSION_COMPLETED_EVENT);
   });
 });
