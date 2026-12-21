@@ -339,6 +339,21 @@ describe("generic reflection viva", () => {
     expect(viva.message).toContain("for reflection");
   });
 
+  it("asks return and collection questions for a Python count-above walk", () => {
+    const pythonCountAbove = `def count_above(values, limit):
+    count = 0
+    for value in values:
+        if value > limit:
+            count += 1
+    return count`;
+    const viva = prepareGenericVivaForSubmit(pythonCountAbove);
+
+    expect(viva.questions).toHaveLength(2);
+    expect(viva.questions[0].prompt).toContain("`return count`");
+    expect(viva.questions[1].prompt).toContain("`count`");
+    expect(viva.message).toContain("for reflection");
+  });
+
   it("asks return and collection questions for a Python factorial with an early guard return", () => {
     const pythonFactorial = `def factorial(n):
     if n < 0:
