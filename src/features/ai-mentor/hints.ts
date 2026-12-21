@@ -1,5 +1,5 @@
 import type { MentorHint } from "@/types/domain";
-import { retrieveConceptNotes } from "@/features/rag/retrieve-concept";
+import { retrieveConceptNotes, getConceptNote, type RetrievedNote } from "@/features/rag/retrieve-concept";
 import { buildGeneratedExplanation } from "./generated";
 
 export interface MentorResponse {
@@ -9,8 +9,23 @@ export interface MentorResponse {
   generatedExplanationAvailable: boolean;
 }
 
-export function buildMentorHint(query: string, conceptId?: string): MentorResponse {
+/**
+ * Retrieval with mission context: when the arena passes the current
+ * mission's concept, that concept's note is guaranteed a slot (first),
+ * so hints stay relevant to what the learner is actually practising.
+ * Only the concept id crosses this boundary — never student source code.
+ */
+export function retrieveForMentor(query: string, conceptId?: string): RetrievedNote[] {
   const retrieved = retrieveConceptNotes(query, 2);
+  if (!conceptId) return retrieved;
+  const missionNote = getConceptNote(conceptId);
+  if (!missionNote) return retrieved;
+  const rest = retrieved.filter(({ note }) => note.id !== conceptId);
+  return [{ note: missionNote, score: Number.MAX_SAFE_INTEGER }, ...rest].slice(0, 2);
+}
+
+export function buildMentorHint(query: string, conceptId?: string): MentorResponse {
+  const retrieved = retrieveForMentor(query, conceptId);
   const relatedConceptIds = retrieved.map(({ note }) => note.id);
   if (conceptId && !relatedConceptIds.includes(conceptId)) relatedConceptIds.push(conceptId);
 
@@ -39,7 +54,7 @@ export function buildMentorHint(query: string, conceptId?: string): MentorRespon
  */
 export async function buildMentorHintWithGenerated(query: string, conceptId?: string): Promise<MentorResponse> {
   const base = buildMentorHint(query, conceptId);
-  const retrieved = retrieveConceptNotes(query, 2);
+  const retrieved = retrieveForMentor(query, conceptId);
   if (retrieved.length === 0) return base;
   try {
     const generated = await buildGeneratedExplanation({ query, notes: retrieved });
