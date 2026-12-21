@@ -66,20 +66,20 @@ export default async function LearningPage() {
             <SplitReveal as="h2" className="relative mt-4 text-2xl font-semibold tracking-[-.04em]" delay={0.08}>{nextMission.title}</SplitReveal>
             <p className="relative mt-3 text-sm leading-6 text-white/55">{nextMission.description}</p>
             <div className="relative mt-5 flex flex-wrap gap-2"><Badge tone="gold"><Clock3 size={12} className="mr-1.5" /> {nextMission.estimatedMinutes} min</Badge><Badge tone="gray">{nextMission.difficulty}</Badge></div>
-            <MagneticButton className="relative mt-7"><Link href={nextMission.id in ARENA_MISSION_DETAILS ? `/arena?mission=${nextMission.id}` : "/arena"} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark">Continue mission <ArrowRight size={15} /></Link></MagneticButton>
+            <MagneticButton className="relative mt-7"><Link href={nextMission.id in ARENA_MISSION_DETAILS ? `/arena?mission=${nextMission.id}` : "/arena"} className="cta-shine inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] shadow-[0_14px_40px_rgba(232,185,106,.25)] transition hover:bg-brand-dark">Continue mission <ArrowRight size={15} /></Link></MagneticButton>
           </section> : allMastered ? <section className="rounded-2xl border border-brand/30 bg-white/[.025] p-6">
             <p className="eyebrow text-brand">All concepts measured</p>
             <h2 className="mt-4 text-2xl font-semibold tracking-[-.04em] text-white">Every concept is at the mastery bar.</h2>
             <p className="mt-3 text-sm leading-6 text-white/50">Your saved estimates put all six concepts at or above the threshold. Revisit any arena mission to keep them sharp — estimates fade without practice.</p>
-            <Link href="/arena" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark">Open the arena <ArrowRight size={15} /></Link>
+            <Link href="/arena" className="cta-shine mt-6 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] shadow-[0_14px_40px_rgba(232,185,106,.25)] transition hover:bg-brand-dark">Open the arena <ArrowRight size={15} /></Link>
           </section> : <section className="rounded-2xl border border-white/10 bg-white/[.025] p-6">
             <p className="eyebrow text-brand">Your next step</p>
             <h2 className="mt-4 text-2xl font-semibold tracking-[-.04em] text-white">Start with a check-in.</h2>
             <p className="mt-3 text-sm leading-6 text-white/50">Your first saved result will unlock a recommendation shaped around your progress.</p>
-            <Link href="/assessment" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark">Take the check-in <ArrowRight size={15} /></Link>
+            <Link href="/assessment" className="cta-shine mt-6 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] shadow-[0_14px_40px_rgba(232,185,106,.25)] transition hover:bg-brand-dark">Take the check-in <ArrowRight size={15} /></Link>
           </section>}
 
-          <section className="rounded-2xl border border-white/10 bg-[#111619] p-6">
+          <section className="glass-card rounded-2xl p-6">
             <p className="eyebrow text-white/45">How the path works</p>
             <div className="mt-5 space-y-4">
               {["Check your starting point", "Practice the next idea", "Unlock what follows"].map((step, index) => <div key={step} className="flex items-start gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-lg border border-brand/25 bg-brand/[.08] text-xs font-bold text-brand">{index + 1}</span><p className="pt-1 text-sm text-white/65">{step}</p></div>)}
