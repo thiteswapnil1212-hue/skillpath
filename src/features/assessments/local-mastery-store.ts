@@ -110,6 +110,13 @@ export function markMissionCompleted(learnerId: string, missionId: string): void
   const current = readLocalMasteryRecord(learnerId);
   const next = withCompletedMission(current, missionId);
   if (next !== current) writeLocalMasteryRecord(learnerId, next);
+  // Notify same-page listeners (the arena picker) so the checkmark and
+  // count update immediately on the submit result view, not after reload.
+  try {
+    window.dispatchEvent(new CustomEvent(MISSION_COMPLETED_EVENT, { detail: { learnerId, missionId } }));
+  } catch {
+    // Notification is best-effort; the record above is the source of truth.
+  }
 }
 
 /**
@@ -132,4 +139,75 @@ export function writeCodeDraft(learnerId: string, missionId: string, language: s
 
 export function clearCodeDraft(learnerId: string, missionId: string, language: string): void {
   window.localStorage.removeItem(codeDraftKey(learnerId, missionId, language));
+}
+
+/** Fired on window when a mission completion is recorded, so the arena
+ * picker can show the checkmark immediately instead of after a reload. */
+export const MISSION_COMPLETED_EVENT = "skillpath:mission-completed";
+
+/**
+ * Arena preferences (selected language + editor settings) are the learner's
+ * own choices, kept only in this browser, keyed per learner like drafts.
+ */
+export type ArenaLanguage = "typescript" | "javascript" | "python";
+
+const ARENA_LANGUAGES: readonly ArenaLanguage[] = ["typescript", "javascript", "python"];
+
+export function isArenaLanguage(value: unknown): value is ArenaLanguage {
+  return typeof value === "string" && (ARENA_LANGUAGES as readonly string[]).includes(value);
+}
+
+export function arenaLanguageKey(learnerId: string): string {
+  if (!learnerId.trim()) throw new TypeError("A learner id is required to access arena preferences.");
+  return `skillpath:arena-language:${learnerId}`;
+}
+
+export function readArenaLanguage(learnerId: string): ArenaLanguage | null {
+  const stored = window.localStorage.getItem(arenaLanguageKey(learnerId));
+  return isArenaLanguage(stored) ? stored : null;
+}
+
+export function writeArenaLanguage(learnerId: string, language: ArenaLanguage): void {
+  window.localStorage.setItem(arenaLanguageKey(learnerId), language);
+}
+
+export interface EditorSettings {
+  fontSize: number;
+  theme: "vs-dark" | "vs" | "hc-black";
+  tabSize: number;
+}
+
+export const DEFAULT_EDITOR_SETTINGS: EditorSettings = { fontSize: 13, theme: "vs-dark", tabSize: 2 };
+
+const EDITOR_FONT_SIZES = [12, 13, 14, 16];
+const EDITOR_THEMES: readonly EditorSettings["theme"][] = ["vs-dark", "vs", "hc-black"];
+const EDITOR_TAB_SIZES = [2, 4];
+
+/** Pure validation: anything unrecognised falls back to the default. */
+export function normalizeEditorSettings(value: unknown): EditorSettings {
+  if (!value || typeof value !== "object") return { ...DEFAULT_EDITOR_SETTINGS };
+  const item = value as Record<string, unknown>;
+  return {
+    fontSize: typeof item.fontSize === "number" && EDITOR_FONT_SIZES.includes(item.fontSize) ? item.fontSize : DEFAULT_EDITOR_SETTINGS.fontSize,
+    theme: typeof item.theme === "string" && (EDITOR_THEMES as readonly string[]).includes(item.theme) ? item.theme as EditorSettings["theme"] : DEFAULT_EDITOR_SETTINGS.theme,
+    tabSize: typeof item.tabSize === "number" && EDITOR_TAB_SIZES.includes(item.tabSize) ? item.tabSize : DEFAULT_EDITOR_SETTINGS.tabSize,
+  };
+}
+
+export function editorSettingsKey(learnerId: string): string {
+  if (!learnerId.trim()) throw new TypeError("A learner id is required to access arena preferences.");
+  return `skillpath:editor-settings:${learnerId}`;
+}
+
+export function readEditorSettings(learnerId: string): EditorSettings {
+  try {
+    const raw = window.localStorage.getItem(editorSettingsKey(learnerId));
+    return normalizeEditorSettings(raw ? JSON.parse(raw) : null);
+  } catch {
+    return { ...DEFAULT_EDITOR_SETTINGS };
+  }
+}
+
+export function writeEditorSettings(learnerId: string, settings: EditorSettings): void {
+  window.localStorage.setItem(editorSettingsKey(learnerId), JSON.stringify(normalizeEditorSettings(settings)));
 }
