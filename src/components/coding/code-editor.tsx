@@ -13,7 +13,7 @@ import { buildCountDownHarness, parseCountDownTestOutput, type CountDownTestResu
 import { buildMissionHarness, parseMissionTestOutput } from "@/features/code-execution/mission-tests";
 import { MISSION_CONCEPTS, updateMissionMasteryFromSubmission } from "@/features/code-execution/mastery";
 import { evaluateVivaAnswers, prepareGenericVivaForSubmit, prepareVivaForSubmit, updateVivaMastery } from "@/features/viva/viva";
-import { clearCodeDraft, countLocalVivaAttempt, getOrCreateBrowserLearnerId, hasLocalVivaAttempt, markMissionCompleted, readCodeDraft, readLocalMasteryRecord, writeCodeDraft, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { clearCodeDraft, countLocalVivaAttempt, DEFAULT_EDITOR_SETTINGS, getOrCreateBrowserLearnerId, hasLocalVivaAttempt, markMissionCompleted, readArenaLanguage, readCodeDraft, readEditorSettings, readLocalMasteryRecord, writeArenaLanguage, writeCodeDraft, writeEditorSettings, writeLocalMasteryRecord, type EditorSettings } from "@/features/assessments/local-mastery-store";
 import { MagneticButton } from "@/components/ui/magnetic-button";
 import { AnimatedNumber } from "@/components/ui/text-animation";
 import { isStoredArenaSession, readStoredArenaSessions, SESSION_HISTORY_STORAGE_KEY, SESSION_STORAGE_KEY } from "@/features/integrity/session-storage";
@@ -154,6 +154,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   const [timelineLoaded, setTimelineLoaded] = useState(false);
   const [timelineError, setTimelineError] = useState("");
   const [draftSaved, setDraftSaved] = useState(false);
+  const [editorSettings, setEditorSettings] = useState<EditorSettings>(DEFAULT_EDITOR_SETTINGS);
   const pastePending = useRef(false);
   const localPythonMastery = useRef<ConceptMastery[]>([]);
   const editorSubscription = useRef<IDisposable | null>(null);
@@ -166,11 +167,16 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         const id = initialLearnerId ?? getOrCreateBrowserLearnerId();
         setLearnerId(id);
         localPythonMastery.current = readLocalMasteryRecord(id).mastery;
-        const draft = readCodeDraft(id, activeMissionId, "typescript");
-        if (draft !== null && draft !== missionDetail.starterCode.typescript) {
+        setEditorSettings(readEditorSettings(id));
+        const preferredLanguage = readArenaLanguage(id) ?? "typescript";
+        setLanguage(preferredLanguage);
+        const draft = readCodeDraft(id, activeMissionId, preferredLanguage);
+        if (draft !== null && draft !== missionDetail.starterCode[preferredLanguage]) {
           setSourceCode(draft);
           setDraftSaved(true);
           setMessage("Draft restored from this browser. Run or submit when ready.");
+        } else if (preferredLanguage !== "typescript") {
+          setSourceCode(missionDetail.starterCode[preferredLanguage]);
         }
       } catch (error) {
         setTimelineError(error instanceof Error ? error.message : "Local mastery could not be loaded.");
@@ -284,6 +290,9 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
 
   function changeLanguage(nextLanguage: CodeExecutionRequest["language"]) {
     setLanguage(nextLanguage);
+    if (learnerId) {
+      try { writeArenaLanguage(learnerId, nextLanguage); } catch { /* preference is best-effort */ }
+    }
     let restoredDraft = false;
     if (learnerId) {
       try {
@@ -348,6 +357,13 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     setMessage("Back to the starter code. Your saved draft for this language was cleared.");
   }
 
+  function changeEditorSettings(next: EditorSettings) {
+    setEditorSettings(next);
+    if (learnerId) {
+      try { writeEditorSettings(learnerId, next); } catch { /* preference is best-effort */ }
+    }
+  }
+
   function recordCompletionIfPassed(passed: number, total: number) {
     if (!learnerId || total === 0 || passed / total < 0.6) return;
     try { markMissionCompleted(learnerId, activeMissionId); } catch { /* best-effort */ }
@@ -378,7 +394,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         const pythonSource = action === "submit"
           ? `${submittedSource}\n${isCountDownMission ? buildCountDownHarness("python") : buildMissionHarness(activeMissionId, "python")}`
           : submittedSource;
-        const result = await runPython(pythonSource);
+        const result = await runPython(pythonSource, 12_000, action === "run" ? stdin : "");
         if ("error" in result) {
           const isTimeout = result.error.toLowerCase().includes("12-second");
           setErrorCode(isTimeout ? "PYODIDE_TIMEOUT" : "PYODIDE_UNAVAILABLE");
@@ -426,7 +442,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         const javascriptSource = action === "submit"
           ? `${submittedSource}\n${isCountDownMission ? buildCountDownHarness("javascript") : buildMissionHarness(activeMissionId, "javascript")}`
           : submittedSource;
-        const result = await runJavaScript(javascriptSource);
+        const result = await runJavaScript(javascriptSource, 12_000, action === "run" ? stdin : "");
         if ("error" in result) {
           const isTimeout = result.error.toLowerCase().includes("12-second");
           setErrorCode(isTimeout ? "JAVASCRIPT_TIMEOUT" : "JAVASCRIPT_WORKER_ERROR");
@@ -576,14 +592,14 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
       queueMicrotask(() => { pastePending.current = false; });
     }}>
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-      <div className="flex flex-wrap items-center gap-3"><span className="flex items-center gap-1.5" aria-hidden="true"><i className="size-2 rounded-full bg-[#ff6b62]" /><i className="size-2 rounded-full bg-[#f4bd4f]" /><i className="size-2 rounded-full bg-[#55c86a]" /></span><span className="text-xs font-bold text-white/85">solution</span><span className="text-xs text-white/40">/</span><code className="rounded-md bg-white/5 px-2 py-1 font-mono text-[11px] font-semibold text-brand">{missionDetail.functionName[language]}</code><label htmlFor="language" className="sr-only">Editor language</label><select id="language" value={language} disabled={pending} onChange={(event) => changeLanguage(event.target.value as CodeExecutionRequest["language"])} className="rounded-lg border border-white/10 bg-[#18262e] px-2.5 py-2.5 text-xs font-semibold text-white/80 disabled:opacity-60"><option value="typescript">TypeScript</option><option value="javascript">JavaScript</option><option value="python">Python</option></select></div>
+      <div className="flex flex-wrap items-center gap-3"><span className="flex items-center gap-1.5" aria-hidden="true"><i className="size-2 rounded-full bg-[#ff6b62]" /><i className="size-2 rounded-full bg-[#f4bd4f]" /><i className="size-2 rounded-full bg-[#55c86a]" /></span><span className="text-xs font-bold text-white/85">solution</span><span className="text-xs text-white/40">/</span><code className="rounded-md bg-white/5 px-2 py-1 font-mono text-[11px] font-semibold text-brand">{missionDetail.functionName[language]}</code><label htmlFor="language" className="sr-only">Editor language</label><select id="language" value={language} disabled={pending} onChange={(event) => changeLanguage(event.target.value as CodeExecutionRequest["language"])} className="rounded-lg border border-white/10 bg-[#18262e] px-2.5 py-2.5 text-xs font-semibold text-white/80 disabled:opacity-60"><option value="typescript">TypeScript</option><option value="javascript">JavaScript</option><option value="python">Python</option></select><label htmlFor="editor-font-size" className="sr-only">Editor font size</label><select id="editor-font-size" aria-label="Editor font size" value={editorSettings.fontSize} onChange={(event) => changeEditorSettings({ ...editorSettings, fontSize: Number(event.target.value) })} className="rounded-lg border border-white/10 bg-[#18262e] px-2 py-2.5 text-xs font-semibold text-white/80"><option value={12}>12px</option><option value={13}>13px</option><option value={14}>14px</option><option value={16}>16px</option></select><label htmlFor="editor-theme" className="sr-only">Editor theme</label><select id="editor-theme" aria-label="Editor theme" value={editorSettings.theme} onChange={(event) => changeEditorSettings({ ...editorSettings, theme: event.target.value as EditorSettings["theme"] })} className="rounded-lg border border-white/10 bg-[#18262e] px-2 py-2.5 text-xs font-semibold text-white/80"><option value="vs-dark">Dark</option><option value="vs">Light</option><option value="hc-black">High contrast</option></select><label htmlFor="editor-tab-size" className="sr-only">Editor tab size</label><select id="editor-tab-size" aria-label="Editor tab size" value={editorSettings.tabSize} onChange={(event) => changeEditorSettings({ ...editorSettings, tabSize: Number(event.target.value) })} className="rounded-lg border border-white/10 bg-[#18262e] px-2 py-2.5 text-xs font-semibold text-white/80"><option value={2}>Tab 2</option><option value={4}>Tab 4</option></select></div>
       <div className="flex flex-wrap items-center gap-2"><span title="Provider status" className="inline-flex items-center gap-1.5 text-[11px] text-[#e8bd64]"><Settings2 size={13} /> {language === "typescript" ? "Server execution · signed-in accounts only" : "Runs locally in your browser"}</span><MagneticButton><button type="button" onClick={() => void requestExecution("run")} disabled={pending} className={`relative inline-flex items-center gap-1.5 overflow-hidden rounded-lg bg-brand px-3 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-60 ${pending ? "animate-pulse" : ""}`}>{pending && <span className="absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-white/35 animate-[shimmer_1.2s_infinite]" />}<Play size={13} fill="currentColor" /> {pending ? (pythonLoading ? "Loading Python runtime…" : "Running") : "Run"}</button></MagneticButton><button type="button" onClick={() => void requestExecution("submit")} disabled={pending} className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 px-3 py-2.5 text-xs font-bold text-brand hover:bg-brand/10 disabled:opacity-60"><Send size={13} /> Submit</button><button type="button" onClick={() => void requestExecution("hostile")} disabled={pending} className="inline-flex rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/65 hover:border-brand/50 hover:text-brand disabled:opacity-60">Try hostile input</button>{draftSaved && <button type="button" onClick={resetToStarter} disabled={pending} className="inline-flex rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/65 hover:border-brand/50 hover:text-brand disabled:opacity-60">Reset to starter</button>}</div>
     </div>
     <div className="h-[390px] bg-[#10161a]">
-      <Monaco height="390px" theme="vs-dark" language={language} value={sourceCode} onChange={(value) => changeSourceCode(value ?? "")} onMount={onEditorMount} options={{ minimap: { enabled: false }, readOnly: pending, fontSize: 13, tabSize: 2, scrollBeyondLastLine: false, padding: { top: 16 }, automaticLayout: true, wordWrap: "on", lineNumbersMinChars: 3 }} />
+      <Monaco height="390px" theme={editorSettings.theme} language={language} value={sourceCode} onChange={(value) => changeSourceCode(value ?? "")} onMount={onEditorMount} options={{ minimap: { enabled: false }, readOnly: pending, fontSize: editorSettings.fontSize, tabSize: editorSettings.tabSize, scrollBeyondLastLine: false, padding: { top: 16 }, automaticLayout: true, wordWrap: "on", lineNumbersMinChars: 3 }} />
     </div>
     <div className="grid gap-0 border-t border-white/10 md:grid-cols-[0.8fr_1.2fr]">
-      <label className="border-b border-white/10 p-4 md:border-b-0 md:border-r"> <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/45">Standard input</span><textarea value={stdin} onChange={(event) => setStdin(event.target.value)} rows={2} placeholder="Optional input" className="mt-2 w-full resize-y bg-transparent font-mono text-xs leading-5 text-white/85 outline-none placeholder:text-white/30" /></label>
+      <label className="border-b border-white/10 p-4 md:border-b-0 md:border-r"> <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/45">Standard input</span><textarea value={stdin} onChange={(event) => setStdin(event.target.value)} rows={2} placeholder="Optional input — Python input() and JavaScript input() read one line at a time" className="mt-2 w-full resize-y bg-transparent font-mono text-xs leading-5 text-white/85 outline-none placeholder:text-white/30" /></label>
       <div className="p-4"><div className="flex items-center justify-between gap-2"><span className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/45">Run result</span><span className="text-[10px] text-white/35">{execution ? `${execution.durationMs ?? "—"} ms` : pending ? "Waiting for API" : "No execution"}</span></div>
         <p role={hasError ? "alert" : "status"} aria-live="polite" className="mt-2 text-xs leading-5 text-[#e8bd64]">{message}{errorCode ? <span className="ml-1 text-white/45">({errorCode})</span> : null}</p>
         {submission && <div aria-label="Hidden test results" className="mt-3">
