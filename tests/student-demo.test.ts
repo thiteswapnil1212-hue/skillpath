@@ -26,6 +26,13 @@ describe("demo student profiles", () => {
     expect(isStudentDemoModeEnabled()).toBe(true);
   });
 
+  it("turns demo access off only when the flag is explicitly false", () => {
+    vi.stubEnv("STUDENT_DEMO_MODE", "false");
+    expect(isStudentDemoModeEnabled()).toBe(false);
+    vi.stubEnv("STUDENT_DEMO_MODE", "true");
+    expect(isStudentDemoModeEnabled()).toBe(true);
+  });
+
   it("reuses an existing profile for the same normalized email without storing a password", async () => {
     const first = await findOrCreateDemoStudent("  Student@Example.com ");
     const second = await findOrCreateDemoStudent("student@example.COM");
