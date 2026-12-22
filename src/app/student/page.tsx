@@ -6,6 +6,8 @@ import { requireWorkspaceRole } from "@/lib/auth/require-workspace-role";
 import { PublishedAssignments } from "@/components/student/published-assignments";
 import { StudentSessionActions } from "@/components/student/student-session-actions";
 import { getStudentSession } from "@/lib/auth/student-session";
+import { MasteryGraph } from "@/components/student/mastery-graph";
+import { ExportProgress } from "@/components/student/export-progress";
 
 export const metadata: Metadata = { title: "Student workspace" };
 
@@ -22,6 +24,8 @@ export default async function StudentPage() {
       <div className="space-y-5">
         <PublishedAssignments />
         <MasteryList learnerId={session.id} demoMode={session.mode === "demo"} />
+        <MasteryGraph learnerId={session.id} />
+        <ExportProgress learnerId={session.id} />
         <p className="border border-[var(--line)] bg-[var(--panel)] px-5 py-4 text-xs leading-5 text-muted">Progress and recommendations are based on saved assessment responses. Opening a topic alone does not mark it complete.</p>
       </div>
     </PageLayout>
