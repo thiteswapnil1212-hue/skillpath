@@ -52,6 +52,21 @@ export const TRACE_SAMPLE_CALLS: Record<string, string> = {
   "array-basics": "first_and_last([1, 2, 3])",
   "function-helper": "greet(\"Asha\")",
   "array-walk": "count_above([1, 5, 3, 8], 4)",
+  "swap-pair": "swap_pair(3, 7)",
+  "celsius-to-fahrenheit": "celsius_to_fahrenheit(25)",
+  "rectangle-area": "rectangle_area(4, 5)",
+  "grade-band": "grade_for(95)",
+  "leap-year": "is_leap_year(2024)",
+  "sum-to-n": "sum_to(4)",
+  "count-digits": "count_digits(907)",
+  "count-occurrences": "count_occurrences([2, 5, 2, 2], 2)",
+  "average-value": "average([2, 4, 6])",
+  "unique-values": "unique_values([3, 1, 3, 2, 1])",
+  "is-even": "is_even(4)",
+  "max-of-three": "max_of_three(3, 9, 5)",
+  "repeat-string": "repeat_text(\"ab\", 3)",
+  "filter-positive": "positives([3, -1, 0, 5])",
+  "running-total": "running_total([1, 2, 3])",
 };
 
 export function traceSampleCall(missionId: string): string | null {
