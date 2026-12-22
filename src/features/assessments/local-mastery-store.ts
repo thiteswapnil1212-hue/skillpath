@@ -211,3 +211,43 @@ export function readEditorSettings(learnerId: string): EditorSettings {
 export function writeEditorSettings(learnerId: string, settings: EditorSettings): void {
   window.localStorage.setItem(editorSettingsKey(learnerId), JSON.stringify(normalizeEditorSettings(settings)));
 }
+
+/**
+ * Real local practice time (F43): seconds between opening a mission and
+ * submitting, recorded in this browser only. Each session slice is capped
+ * at 30 minutes so a tab left open overnight cannot inflate the total, and
+ * slices under 5 seconds are ignored as accidental submits. Nothing is
+ * seeded — a fresh browser honestly reads 0.
+ */
+export const MAX_PRACTICE_SESSION_SECONDS = 30 * 60;
+
+export function practiceSecondsBetween(startedAtMs: number, endedAtMs: number): number {
+  const seconds = Math.floor((endedAtMs - startedAtMs) / 1000);
+  if (!Number.isFinite(seconds) || seconds < 5) return 0;
+  return Math.min(seconds, MAX_PRACTICE_SESSION_SECONDS);
+}
+
+export function practiceTimeKey(learnerId: string): string {
+  if (!learnerId.trim()) throw new TypeError("A learner id is required to access practice time.");
+  return `skillpath:practice:${learnerId}`;
+}
+
+export function readPracticeSeconds(learnerId: string): number {
+  try {
+    const raw = window.localStorage.getItem(practiceTimeKey(learnerId));
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== "object") return 0;
+    const total = (parsed as Record<string, unknown>).totalSeconds;
+    return typeof total === "number" && Number.isFinite(total) && total > 0 ? Math.floor(total) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Adds one capped session slice; returns the new honest total. */
+export function recordPracticeSeconds(learnerId: string, seconds: number): number {
+  const slice = Math.min(Math.max(Math.floor(seconds), 0), MAX_PRACTICE_SESSION_SECONDS);
+  const total = readPracticeSeconds(learnerId) + slice;
+  window.localStorage.setItem(practiceTimeKey(learnerId), JSON.stringify({ totalSeconds: total }));
+  return total;
+}
