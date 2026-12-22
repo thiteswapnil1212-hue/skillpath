@@ -82,7 +82,7 @@ export function MissionPicker({ missions, currentMissionId, learnerId }: { missi
           <span className={isCurrent ? "text-[10px] font-semibold text-[#171411]/60" : "text-[10px] font-semibold text-white/30"}>{item.estimatedMinutes} min</span>
         </Link>;
       })}
-      {visibleMissions.length === 0 ? <p className="text-xs font-semibold text-muted">No missions match that search.</p> : null}
+      {visibleMissions.length === 0 ? <p className="text-xs font-semibold text-muted">No missions match that search. <button type="button" onClick={() => { setQuery(""); setStatusFilter("all"); }} className="font-bold text-brand underline underline-offset-4 hover:text-brand-dark">Clear search and show all {missions.length} missions</button></p> : null}
     </nav>
     <p className="mt-3 text-[11px] font-semibold text-muted" role="status">
       {completedCount === 0
