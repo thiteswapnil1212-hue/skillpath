@@ -2,7 +2,7 @@ import { z } from "zod";
 import { generateGeminiJson } from "@/lib/ai/gemini";
 import { generateOllamaJson } from "@/lib/ai/ollama";
 import { generateWithFallback } from "@/features/teacher-portal/generation-provider";
-import type { RetrievedNote } from "@/features/rag/retrieve-concept";
+import type { RetrievedChunk } from "@/features/rag/retrieve-concept";
 
 /**
  * Grounded mentor explanations.
@@ -21,22 +21,22 @@ export const MENTOR_ABSTENTION = "The notes do not cover this question yet.";
 
 export interface GeneratedExplanation {
   explanation: string;
-  sourceNoteIds: string[];
+  sourceChunkIds: string[];
   provider: "gemini" | "ollama";
 }
 
 const generatedExplanationSchema = z.object({
   explanation: z.string().min(20).max(2000),
-  sourceNoteIds: z.array(z.string().min(1)).min(1).max(2),
+  sourceChunkIds: z.array(z.string().min(1)).min(1).max(3),
 }).strict();
 
 const generatedResponseSchema: Record<string, unknown> = {
   type: "object",
   properties: {
     explanation: { type: "string" },
-    sourceNoteIds: { type: "array", items: { type: "string" } },
+    sourceChunkIds: { type: "array", items: { type: "string" } },
   },
-  required: ["explanation", "sourceNoteIds"],
+  required: ["explanation", "sourceChunkIds"],
 };
 
 const STOPWORDS = new Set([
@@ -51,47 +51,47 @@ function contentWords(text: string): string[] {
 
 /**
  * Grounding validation (pure, unit-testable). Rejects output that is not
- * shaped correctly, cites a note that was never retrieved, or shares fewer
- * than two content words with the notes it cites — the last check is a
+ * shaped correctly, cites a section that was never retrieved, or shares fewer
+ * than two content words with the sections it cites — the last check is a
  * sanity net against answers invented from outside knowledge, not a proof
  * of correctness. The honest abstention sentence passes as-is.
  */
 export function validateGeneratedExplanation(
   output: unknown,
-  notes: readonly RetrievedNote[],
-): { explanation: string; sourceNoteIds: string[] } {
+  chunks: readonly RetrievedChunk[],
+): { explanation: string; sourceChunkIds: string[] } {
   const parsed = generatedExplanationSchema.safeParse(output);
   if (!parsed.success) throw new Error("INVALID_GENERATED_EXPLANATION");
-  const { explanation, sourceNoteIds } = parsed.data;
-  const noteById = new Map(notes.map((item) => [item.note.id, item.note]));
-  if (sourceNoteIds.some((id) => !noteById.has(id))) throw new Error("UNGROUNDED_SOURCE_NOTE");
-  if (explanation.trim() === MENTOR_ABSTENTION) return { explanation, sourceNoteIds };
-  const citedText = sourceNoteIds
+  const { explanation, sourceChunkIds } = parsed.data;
+  const chunkById = new Map(chunks.map((item) => [item.chunk.id, item.chunk]));
+  if (sourceChunkIds.some((id) => !chunkById.has(id))) throw new Error("UNGROUNDED_SOURCE_CHUNK");
+  if (explanation.trim() === MENTOR_ABSTENTION) return { explanation, sourceChunkIds };
+  const citedText = sourceChunkIds
     .map((id) => {
-      const note = noteById.get(id);
-      return note ? `${note.title} ${note.excerpt} ${note.body}` : "";
+      const chunk = chunkById.get(id);
+      return chunk ? `${chunk.title} ${chunk.heading} ${chunk.text}` : "";
     })
     .join(" ");
   const citedWords = new Set(contentWords(citedText));
   const shared = new Set(contentWords(explanation).filter((word) => citedWords.has(word)));
   if (shared.size < 2) throw new Error("UNGROUNDED_EXPLANATION");
-  return { explanation, sourceNoteIds };
+  return { explanation, sourceChunkIds };
 }
 
-function buildMentorPrompt(query: string, notes: readonly RetrievedNote[]): string {
-  const sources = notes
-    .map(({ note }) => `[${note.id} | ${note.title}]\n${note.excerpt}\n${note.body}`)
+function buildMentorPrompt(query: string, chunks: readonly RetrievedChunk[]): string {
+  const sources = chunks
+    .map(({ chunk }) => `[${chunk.id} | ${chunk.title} — ${chunk.heading}]\n${chunk.text}`)
     .join("\n\n");
   return [
     "You explain programming concepts to a beginner student.",
     "Use ONLY the concept notes below. Do not use outside knowledge.",
-    `If the notes do not answer the question, reply with exactly this explanation and cite the closest note: "${MENTOR_ABSTENTION}"`,
+    `If the notes do not answer the question, reply with exactly this explanation and cite the closest section: "${MENTOR_ABSTENTION}"`,
     "Keep the explanation to 2-4 short sentences, in plain language.",
-    "Return JSON with explanation and sourceNoteIds (the ids of the notes you used, at most 2).",
+    "Return JSON with explanation and sourceChunkIds (the section ids you used, at most 3).",
     "",
     `Student question: ${query}`,
     "",
-    "Concept notes:",
+    "Concept note sections:",
     sources,
   ].join("\n");
 }
@@ -103,12 +103,12 @@ function buildMentorPrompt(query: string, notes: readonly RetrievedNote[]): stri
  */
 export async function buildGeneratedExplanation(input: {
   query: string;
-  notes: readonly RetrievedNote[];
+  chunks: readonly RetrievedChunk[];
 }): Promise<GeneratedExplanation> {
-  const { query, notes } = input;
-  if (notes.length === 0) throw new Error("NO_RETRIEVED_NOTES");
-  const prompt = buildMentorPrompt(query, notes);
-  const validate = (output: unknown) => validateGeneratedExplanation(output, notes);
+  const { query, chunks } = input;
+  if (chunks.length === 0) throw new Error("NO_RETRIEVED_CHUNKS");
+  const prompt = buildMentorPrompt(query, chunks);
+  const validate = (output: unknown) => validateGeneratedExplanation(output, chunks);
   const { provider, result } = await generateWithFallback(
     [
       {
