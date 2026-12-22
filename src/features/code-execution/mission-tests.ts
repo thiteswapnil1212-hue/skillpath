@@ -25,6 +25,9 @@ export interface MissionHiddenTests {
 export interface HiddenTestCaseResult {
   caseId: string;
   passed: boolean;
+  /** Raw error "Type: message" when the case raised, with hidden
+   * argument/expected values redacted. Absent for wrong answers. */
+  error?: string;
 }
 
 export interface MissionTestResult {
@@ -400,8 +403,8 @@ for __case in __skillpath_cases:
         __actual = ${fn}(*__case["args"])
         __passed = json.dumps(__actual, sort_keys=True) == json.dumps(__case["expected"], sort_keys=True)${tests.preserveInput ? ' and json.dumps(__case["args"], sort_keys=True) == __before' : ''}
         __skillpath_results.append({"caseId": __case["caseId"], "passed": __passed})
-    except Exception:
-        __skillpath_results.append({"caseId": __case["caseId"], "passed": False})
+    except Exception as __exc:
+        __skillpath_results.append({"caseId": __case["caseId"], "passed": False, "error": (type(__exc).__name__ + ": " + str(__exc))[:300]})
 print("${MISSION_HIDDEN_TEST_RESULT_MARKER}" + json.dumps(__skillpath_results, separators=(",", ":")))
 `;
   }
@@ -417,8 +420,10 @@ const __skillpathResults = __skillpathCases.map(({ caseId, args, expected }) => 
     const __before = JSON.stringify(args);
     const actual = ${call};
     return { caseId, passed: JSON.stringify(actual) === JSON.stringify(expected)${tests.preserveInput ? ' && JSON.stringify(args) === __before' : ''} };
-  } catch {
-    return { caseId, passed: false };
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "Error";
+    const message = error instanceof Error ? error.message : String(error);
+    return { caseId, passed: false, error: (name + ": " + message).slice(0, 300) };
   }
 });
 console.log("${MISSION_HIDDEN_TEST_RESULT_MARKER}" + JSON.stringify(__skillpathResults));
@@ -429,6 +434,24 @@ function outputOf(result: CodeExecutionResult): string | null {
   if (result.output !== undefined) return result.output;
   if (result.stdout !== undefined) return result.stdout;
   return null;
+}
+
+/**
+ * The raw error helps the learner (and feeds the error explainer), but it
+ * must not leak the hidden case: exact JSON forms of the arguments and
+ * expected value, and quoted string arguments, are redacted.
+ */
+export function redactHiddenValues(error: string, testCase: MissionHiddenTestCase): string {
+  let redacted = error.slice(0, 300);
+  const secrets = [JSON.stringify(testCase.args), JSON.stringify(testCase.expected)];
+  for (const arg of testCase.args) {
+    if (typeof arg === "string" && arg.length >= 2) secrets.push(JSON.stringify(arg), `'${arg}'`);
+    if (Array.isArray(arg)) secrets.push(JSON.stringify(arg));
+  }
+  for (const secret of secrets) {
+    if (secret && secret.length >= 2) redacted = redacted.split(secret).join("[hidden]");
+  }
+  return redacted;
 }
 
 export function parseMissionTestOutput(output: string, missionId: string): MissionTestResult | null {
@@ -459,9 +482,13 @@ export function parseMissionTestOutput(output: string, missionId: string): Missi
     ) {
       return null;
     }
+    const rawError = (item as Record<string, unknown>).error;
     cases.push({
       caseId: tests.cases[index].caseId,
       passed: (item as Record<string, boolean>).passed,
+      ...(typeof rawError === "string" && rawError.length > 0
+        ? { error: redactHiddenValues(rawError, tests.cases[index]) }
+        : {}),
     });
   }
 
