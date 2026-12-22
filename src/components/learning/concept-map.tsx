@@ -45,6 +45,20 @@ export function ConceptMap({ concepts, mastery }: { concepts: readonly Concept[]
       : "Complete prerequisites to unlock.";
   }
 
+  // Short two-line form for the SVG map only, where the full sentence
+  // clipped at the right-hand nodes. Still names each prerequisite, its
+  // current percent and the 65% bar; the full wording stays in the
+  // aria-label, phone list and hover tooltip.
+  function lockReasonShort(concept: Concept): string[] {
+    const missing = concept.prerequisites.filter((prerequisite) => (mastery[prerequisite] ?? 0) < 0.65);
+    if (!missing.length) return ["Complete prerequisites", "to unlock"];
+    const needs = missing.map((prerequisite) => {
+      const title = concepts.find((item) => item.id === prerequisite)?.title ?? prerequisite;
+      return `${title} ${Math.round((mastery[prerequisite] ?? 0) * 100)}%`;
+    });
+    return [`Needs ${needs.join(" + ")}`, "at 65% — check-in first"];
+  }
+
   function openConcept(conceptId: ConceptId) {
     if (!unlocked[conceptId]) { router.push("/assessment"); return; }
     const arenaMission = LEARNING_MISSIONS.find((mission) => mission.conceptId === conceptId && mission.id in ARENA_MISSION_DETAILS);
@@ -85,8 +99,15 @@ export function ConceptMap({ concepts, mastery }: { concepts: readonly Concept[]
           <circle r="34" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="5" />
           <motion.circle r="34" fill="none" stroke={locked ? "rgba(255,255,255,.22)" : percent >= 65 ? "#e8b96a" : "#b58c4a"} strokeWidth="5" strokeLinecap="round" strokeDasharray={circumference} initial={{ strokeDashoffset: circumference }} animate={{ strokeDashoffset: locked ? circumference : circumference * (1 - percent / 100) }} transition={{ duration: 0.9, delay: index * 0.1, type: "spring", stiffness: 120, damping: 20 }} transform="rotate(-90)" />
           {locked ? <foreignObject x="-12" y="-12" width="24" height="24"><div className="grid size-6 place-items-center text-white/45"><LockKeyhole size={15} /></div></foreignObject> : <text textAnchor="middle" dominantBaseline="central" className="fill-white text-[12px] font-semibold">{percent}%</text>}
-          <text y="70" textAnchor="middle" className={`text-[13px] font-semibold ${locked ? "fill-white/40" : "fill-white"}`}>{concept.title}</text>
-          <text y="89" textAnchor="middle" className="fill-white/35 text-[10px]">{locked ? lockReason(concept) : isFrontier ? "Your next frontier" : "Continue in arena"}</text>
+          <text y="70" textAnchor="middle" stroke="#0b0e10" strokeWidth="3" style={{ paintOrder: "stroke" }} className={`text-[13px] font-semibold ${locked ? "fill-white/40" : "fill-white"}`}>{concept.title}</text>
+          {locked ? (() => {
+            // Anchor helper text inward at the map edges so it never
+            // clips past the viewBox; dark halo keeps it legible where
+            // it crosses connector lines.
+            const anchor = point.x > 640 ? "end" : point.x < 200 ? "start" : "middle";
+            const anchorX = anchor === "end" ? 58 : anchor === "start" ? -58 : 0;
+            return <text x={anchorX} y="89" textAnchor={anchor} stroke="#0b0e10" strokeWidth="3" style={{ paintOrder: "stroke" }} className="fill-white/45 text-[10.5px]">{lockReasonShort(concept).map((line, lineIndex) => <tspan key={lineIndex} x={anchorX} dy={lineIndex === 0 ? 0 : 14}>{line}</tspan>)}</text>;
+          })() : <text y="89" textAnchor="middle" stroke="#0b0e10" strokeWidth="3" style={{ paintOrder: "stroke" }} className="fill-white/45 text-[10.5px]">{isFrontier ? "Your next frontier" : "Continue in arena"}</text>}
         </g>;
       })}
     </svg>
