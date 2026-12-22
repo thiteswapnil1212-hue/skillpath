@@ -21,6 +21,9 @@ import { getStatus as getPyodideStatus, preloadPython, runPython, tracePython } 
 import type { TraceResult } from "@/features/code-execution/trace";
 import { TracePanel } from "@/components/coding/trace-panel";
 import { CodeCheck } from "@/components/coding/code-check";
+import { HintLadder } from "@/components/coding/hint-ladder";
+import { ErrorExplanation } from "@/components/coding/error-explanation";
+import { explainError } from "@/features/code-execution/error-explainer";
 import { recordReviewEvent } from "@/features/assessments/spaced-repetition";
 import { runJavaScript } from "@/lib/js/js-client";
 
@@ -633,6 +636,18 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   }
 
   const hasError = errorCode !== undefined;
+  // Raw local-run error text for the plain-language explainer. The raw
+  // error stays visible in the message/output above; the explainer
+  // only adds meaning underneath. Remote/API failures are not code
+  // errors, so only local Python/JS error text is explained.
+  const rawRunError = (() => {
+    if (language === "typescript") return "";
+    const candidates = [traceError, execution?.stderr ?? "", hasError ? message : ""];
+    for (const candidate of candidates) {
+      if (candidate && explainError(candidate, language)) return candidate;
+    }
+    return hasError && (errorCode === "PYODIDE_UNAVAILABLE" || errorCode === "JAVASCRIPT_WORKER_ERROR") ? message : traceError;
+  })();
 
   return <div className="space-y-5">
     <div className="overflow-hidden rounded-[22px] border border-brand/20 bg-[var(--panel)] shadow-[0_22px_80px_rgba(0,0,0,.24)] before:block before:h-px before:bg-gradient-to-r before:from-transparent before:via-brand/70 before:to-transparent" onPasteCapture={() => {
@@ -686,6 +701,8 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         </section>}
         {vivaQuestions.length === 0 && vivaMessage && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{vivaMessage}</p>}
         <CodeCheck source={sourceCode} language={language} functionName={missionDetail.functionName[language]} />
+        {rawRunError && <ErrorExplanation rawError={rawRunError} language={language} />}
+        <HintLadder missionId={activeMissionId} learnerId={learnerId} />
         {traceError && <p role="alert" className="mt-3 text-xs leading-5 text-[#ffb3aa]">{traceError}</p>}
         {trace && language === "python" && <TracePanel trace={trace.result} source={trace.source} stale={trace.source !== sourceCode} />}
         {execution?.output !== undefined && (execution.output.length > 0
