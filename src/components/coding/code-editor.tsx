@@ -17,7 +17,7 @@ import { clearCodeDraft, countLocalVivaAttempt, DEFAULT_EDITOR_SETTINGS, getOrCr
 import { MagneticButton } from "@/components/ui/magnetic-button";
 import { AnimatedNumber } from "@/components/ui/text-animation";
 import { isStoredArenaSession, readStoredArenaSessions, SESSION_HISTORY_STORAGE_KEY, SESSION_STORAGE_KEY } from "@/features/integrity/session-storage";
-import { getStatus as getPyodideStatus, runPython, tracePython } from "@/lib/pyodide/pyodide-client";
+import { getStatus as getPyodideStatus, preloadPython, runPython, tracePython } from "@/lib/pyodide/pyodide-client";
 import type { TraceResult } from "@/features/code-execution/trace";
 import { TracePanel } from "@/components/coding/trace-panel";
 import { CodeCheck } from "@/components/coding/code-check";
@@ -180,6 +180,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         practiceStartedAtRef.current = Date.now();
         const preferredLanguage = readArenaLanguage(id) ?? "typescript";
         setLanguage(preferredLanguage);
+        if (preferredLanguage === "python") preloadPython();
         const draft = readCodeDraft(id, activeMissionId, preferredLanguage);
         if (draft !== null && draft !== missionDetail.starterCode[preferredLanguage]) {
           setSourceCode(draft);
@@ -300,6 +301,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
 
   function changeLanguage(nextLanguage: CodeExecutionRequest["language"]) {
     setLanguage(nextLanguage);
+    if (nextLanguage === "python") preloadPython();
     if (learnerId) {
       try { writeArenaLanguage(learnerId, nextLanguage); } catch { /* preference is best-effort */ }
     }
