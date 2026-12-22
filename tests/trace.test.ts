@@ -10,7 +10,7 @@ import {
 
 describe("trace sample calls", () => {
   it("covers every arena mission with a public sample call", () => {
-    expect(Object.keys(TRACE_SAMPLE_CALLS)).toHaveLength(15);
+    expect(Object.keys(TRACE_SAMPLE_CALLS)).toHaveLength(30);
     expect(traceSampleCall("loop-count")).toBe("count_down(3)");
     expect(traceSampleCall("array-walk")).toBe("count_above([1, 5, 3, 8], 4)");
     expect(traceSampleCall("unknown-mission")).toBeNull();
