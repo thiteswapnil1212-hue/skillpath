@@ -15,17 +15,42 @@ import { dueReviews, readReviewRecords, type ReviewRecord } from "@/features/ass
  */
 export function ReviewDue({ learnerId: initialLearnerId }: { learnerId?: string }) {
   const [due, setDue] = useState<ReviewRecord[]>([]);
+  const [nextDue, setNextDue] = useState<ReviewRecord | null>(null);
 
   useEffect(() => {
     try {
       const learnerId = initialLearnerId ?? getOrCreateBrowserLearnerId();
-      setDue(dueReviews(readReviewRecords(learnerId), new Date()));
+      const records = readReviewRecords(learnerId);
+      const now = new Date();
+      setDue(dueReviews(records, now));
+      const upcoming = records
+        .filter((record) => new Date(record.dueAt).getTime() > now.getTime())
+        .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+      setNextDue(upcoming[0] ?? null);
     } catch {
       setDue([]);
+      setNextDue(null);
     }
   }, [initialLearnerId]);
 
-  if (due.length === 0) return null;
+  if (due.length === 0) {
+    if (!nextDue) return null;
+    const mission = LEARNING_MISSIONS.find((item) => item.conceptId === nextDue.conceptId);
+    return (
+      <p className="mb-6 rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-5 py-3 text-xs leading-5 text-muted">
+        No review is due yet. Your next {conceptTitle(nextDue.conceptId)} review is due{" "}
+        {new Date(nextDue.dueAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}.
+        {mission ? (
+          <>
+            {" "}Meanwhile, keep practising:{" "}
+            <Link href={`/arena?mission=${mission.id}`} className="font-bold text-brand underline underline-offset-4">
+              {mission.title}
+            </Link>
+          </>
+        ) : null}
+      </p>
+    );
+  }
 
   return (
     <section aria-labelledby="review-due-heading" className="glass-card mb-6 rounded-2xl border border-brand/30 px-5 py-4">
