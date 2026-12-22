@@ -158,7 +158,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   const [timelineLoaded, setTimelineLoaded] = useState(false);
   const [timelineError, setTimelineError] = useState("");
   const [draftSaved, setDraftSaved] = useState(false);
-  const [trace, setTrace] = useState<TraceResult | null>(null);
+  const [trace, setTrace] = useState<{ result: TraceResult; source: string } | null>(null);
   const [traceError, setTraceError] = useState("");
   const [editorSettings, setEditorSettings] = useState<EditorSettings>(DEFAULT_EDITOR_SETTINGS);
   const pastePending = useRef(false);
@@ -401,7 +401,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         setTraceError(result.error);
         setMessage("Trace could not run. See the trace note below.");
       } else {
-        setTrace(result.trace);
+        setTrace({ result: result.trace, source: sourceCode });
         setMessage(`Traced ${result.trace.sampleCall} in ${result.trace.steps.length} steps, locally in your browser.`);
       }
     } finally {
@@ -687,7 +687,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         {vivaQuestions.length === 0 && vivaMessage && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{vivaMessage}</p>}
         <CodeCheck source={sourceCode} language={language} functionName={missionDetail.functionName[language]} />
         {traceError && <p role="alert" className="mt-3 text-xs leading-5 text-[#ffb3aa]">{traceError}</p>}
-        {trace && language === "python" && <TracePanel trace={trace} source={sourceCode} />}
+        {trace && language === "python" && <TracePanel trace={trace.result} source={trace.source} stale={trace.source !== sourceCode} />}
         {execution?.output !== undefined && (execution.output.length > 0
           ? <pre aria-label="Program output" className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap rounded-lg bg-black/20 p-3 text-xs text-white/80">{execution.output}</pre>
           : <p className="mt-2 text-xs text-white/50">Provider returned no output.</p>)}
