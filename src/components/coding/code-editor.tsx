@@ -13,7 +13,7 @@ import { buildCountDownHarness, parseCountDownTestOutput, type CountDownTestResu
 import { buildMissionHarness, parseMissionTestOutput } from "@/features/code-execution/mission-tests";
 import { MISSION_CONCEPTS, updateMissionMasteryFromSubmission } from "@/features/code-execution/mastery";
 import { evaluateVivaAnswers, prepareGenericVivaForSubmit, prepareVivaForSubmit, updateVivaMastery } from "@/features/viva/viva";
-import { clearCodeDraft, countLocalVivaAttempt, DEFAULT_EDITOR_SETTINGS, getOrCreateBrowserLearnerId, hasLocalVivaAttempt, markMissionCompleted, readArenaLanguage, readCodeDraft, readEditorSettings, readLocalMasteryRecord, writeArenaLanguage, writeCodeDraft, writeEditorSettings, writeLocalMasteryRecord, type EditorSettings } from "@/features/assessments/local-mastery-store";
+import { clearCodeDraft, countLocalVivaAttempt, DEFAULT_EDITOR_SETTINGS, getOrCreateBrowserLearnerId, hasLocalVivaAttempt, markMissionCompleted, practiceSecondsBetween, readArenaLanguage, readPracticeSeconds, recordPracticeSeconds, readCodeDraft, readEditorSettings, readLocalMasteryRecord, writeArenaLanguage, writeCodeDraft, writeEditorSettings, writeLocalMasteryRecord, type EditorSettings } from "@/features/assessments/local-mastery-store";
 import { MagneticButton } from "@/components/ui/magnetic-button";
 import { AnimatedNumber } from "@/components/ui/text-animation";
 import { isStoredArenaSession, readStoredArenaSessions, SESSION_HISTORY_STORAGE_KEY, SESSION_STORAGE_KEY } from "@/features/integrity/session-storage";
@@ -166,6 +166,8 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   const editorSubscription = useRef<IDisposable | null>(null);
   const recordEventRef = useRef<(kind: SessionEvent["kind"], payload?: SessionEvent["payload"]) => void>(() => {});
   const missionStartedRef = useRef("");
+  const practiceStartedAtRef = useRef<number>(Date.now());
+  const [practiceSeconds, setPracticeSeconds] = useState(0);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -174,6 +176,8 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         setLearnerId(id);
         localPythonMastery.current = readLocalMasteryRecord(id).mastery;
         setEditorSettings(readEditorSettings(id));
+        setPracticeSeconds(readPracticeSeconds(id));
+        practiceStartedAtRef.current = Date.now();
         const preferredLanguage = readArenaLanguage(id) ?? "typescript";
         setLanguage(preferredLanguage);
         const draft = readCodeDraft(id, activeMissionId, preferredLanguage);
@@ -406,6 +410,12 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
 
   async function requestExecution(action: "run" | "submit" | "hostile") {
     const isSubmission = action !== "run";
+    if (isSubmission && learnerId) {
+      // Real practice time for this mission slice (capped in the store),
+      // then restart the clock so re-submits only add their own slice.
+      try { setPracticeSeconds(recordPracticeSeconds(learnerId, practiceSecondsBetween(practiceStartedAtRef.current, Date.now()))); } catch { /* best-effort */ }
+      practiceStartedAtRef.current = Date.now();
+    }
     recordEvent(action === "run" ? "run" : "submit", action === "hostile" ? { hostileInput: true } : undefined);
     const submittedSource = action === "hostile"
       ? language === "python" ? "while True:\n    pass" : "while (true) {}"
@@ -689,7 +699,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
           : <p className="mt-2 text-xs text-white/50">Provider returned no output.</p>)}
       </div>
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#10161a] px-4 py-2 text-[10px] uppercase tracking-[.12em] text-white/35"><span>{sourceCode.length.toLocaleString()} chars</span><span>{language}</span>{draftSaved && <span className="text-[#9ae0c8]">Draft saved in this browser</span>}<span className="text-[#e8bd64]">{language === "typescript" ? "TypeScript runs on the server for signed-in accounts" : "Runs locally in your browser"}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#10161a] px-4 py-2 text-[10px] uppercase tracking-[.12em] text-white/35"><span>{sourceCode.length.toLocaleString()} chars</span>{practiceSeconds >= 60 && <span className="text-white/50">{Math.floor(practiceSeconds / 60)} min practice in this browser</span>}<span>{language}</span>{draftSaved && <span className="text-[#9ae0c8]">Draft saved in this browser</span>}<span className="text-[#e8bd64]">{language === "typescript" ? "TypeScript runs on the server for signed-in accounts" : "Runs locally in your browser"}</span></div>
     </div>
     {timelineError && <p role="status" className="rounded-xl border border-[#725b36] bg-[#292318] px-4 py-3 text-xs text-[#e8d4ad]">{timelineError}</p>}
     <SessionReplay key={sessionId} sessionId={sessionId || "loading"} events={timeline} onStartNewAttempt={startNewAttempt} />
