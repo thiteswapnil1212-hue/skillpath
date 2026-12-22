@@ -9,10 +9,20 @@
       "let",
       "const",
       "update",
-      "store"
+      "store",
+      "name",
+      "binding",
+      "reassign",
+      "declare",
+      "equals",
+      "copy"
     ],
     "excerpt": "A variable gives a value a name. Assignment updates which value that name refers to.",
-    "body": "Use `let` when the binding will change and `const` when it will not be reassigned. In `score = score + 1`, the right side is evaluated first, then the result is stored back in score. A variable name should say what the value means: `totalMarks` is clearer than `x`. Updating a variable does not change copies made earlier \u2014 if `backup = score` ran before the update, backup still holds the old value."
+    "body": "Use `let` when the binding will change and `const` when it will not be reassigned. In `score = score + 1`, the right side is evaluated first, then the result is stored back in score. A variable name should say what the value means: `totalMarks` is clearer than `x`. Updating a variable does not change copies made earlier — if `backup = score` ran before the update, backup still holds the old value.",
+    "whenToUse": "Reach for a variable whenever a value must be remembered, reused, or updated across steps — a running score, a chosen name, a count so far. If a value is used once and never changes meaning, writing it directly can be clearer.",
+    "example": "Worked example: `lives = 3` stores 3 under the name lives. Then `lives = lives - 1` reads the old value 3, subtracts 1, and stores 2 back. After both lines, lives is 2, not 3.",
+    "commonMistakes": "Common mistakes: using a variable before assigning it, confusing assignment `=` with comparison `==`, and assuming `backup = score` keeps following score later — it copies the value at that moment only. In JavaScript and TypeScript, reassigning a `const` also fails; use `let` for values that change.",
+    "edgeCases": "Edge cases: assigning a new value replaces the old one completely; the old value is gone unless it was copied elsewhere first. Names are case-sensitive, so `score` and `Score` are different variables. A variable can hold different kinds of values over time in Python and JavaScript, but TypeScript usually fixes the type at declaration."
   },
   {
     "id": "conditionals",
@@ -24,10 +34,20 @@
       "boolean",
       "true",
       "false",
-      "branch"
+      "branch",
+      "compare",
+      "comparison",
+      "elif",
+      "nested",
+      "guard",
+      "choose"
     ],
     "excerpt": "An if statement runs its block only when its boolean condition is true.",
-    "body": "Comparisons such as `count > 0` produce a boolean. An `else` branch handles the case where the condition is false. Check boundary values such as zero to catch off-by-one mistakes. When several cases are possible, chain them with `else if` and order them from the most specific to the most general, because only the first matching branch runs. Use `&&` when both conditions must hold and `||` when either one is enough."
+    "body": "Comparisons such as `count > 0` produce a boolean. An `else` branch handles the case where the condition is false. Check boundary values such as zero to catch off-by-one mistakes. When several cases are possible, chain them with `else if` and order them from the most specific to the most general, because only the first matching branch runs. Use `&&` when both conditions must hold and `||` when either one is enough.",
+    "whenToUse": "Use a conditional when the next step depends on a yes-or-no question about the data — pass or retry, walk or take the bus, apply a discount or not. If every input should follow the same steps, no branch is needed.",
+    "example": "Worked example: with `marks = 72`, the test `marks >= 40` is true, so the pass branch runs and the else branch is skipped. With `marks = 40` the same test is still true because `>=` includes the boundary value itself.",
+    "commonMistakes": "Common mistakes: writing `=` instead of `==` in a comparison, forgetting the colon after `if` in Python, testing the boundary with `>` when `>=` was meant, and putting a general case before a specific one in an else-if chain so the specific branch never runs.",
+    "edgeCases": "Edge cases: exactly zero, exactly the limit, and negative values are where conditionals most often go wrong, so test them deliberately. A condition must produce true or false; in Python an empty list or empty string also counts as false, which can surprise beginners."
   },
   {
     "id": "loops",
@@ -39,10 +59,20 @@
       "while",
       "repeat",
       "counter",
-      "infinite"
+      "infinite",
+      "iteration",
+      "step",
+      "range",
+      "sentinel",
+      "break",
+      "continue"
     ],
     "excerpt": "A loop repeats a block while its continuation condition allows another iteration.",
-    "body": "For a counted loop, check the initial value, stopping condition, and update step. A loop with `i < 4` and `i` starting at zero visits 0, 1, 2, and 3. If the update step never moves the counter toward the stopping condition, the loop runs forever. A `while` loop suits situations where the number of repetitions is not known in advance, such as reading input until a sentinel value appears. Trace the counter by hand for the first and last iteration to catch off-by-one errors."
+    "body": "For a counted loop, check the initial value, stopping condition, and update step. A loop with `i < 4` and `i` starting at zero visits 0, 1, 2, and 3. If the update step never moves the counter toward the stopping condition, the loop runs forever. A `while` loop suits situations where the number of repetitions is not known in advance, such as reading input until a sentinel value appears. Trace the counter by hand for the first and last iteration to catch off-by-one errors.",
+    "whenToUse": "Use a loop when the same steps repeat for many values or until a goal is reached — counting down, retrying until input is valid, processing every item. A `for` loop fits a known collection or range; a `while` loop fits an unknown number of repetitions.",
+    "example": "Worked example: `for i in range(3)` in Python runs its block with i equal to 0, then 1, then 2 — three iterations, and 3 itself is never visited because the range stops before its end value.",
+    "commonMistakes": "Common mistakes: forgetting the update step so the loop never ends, starting the counter at 1 when the first value should be 0, using `<=` where `<` was meant and running one extra iteration, and reading the result inside the loop before it is finished.",
+    "edgeCases": "Edge cases: a loop whose condition is false at the start runs zero times, which is correct for empty collections. `break` leaves the loop immediately; `continue` skips to the next iteration. Very large repetition counts can make a correct loop slow, so check the count before running."
   },
   {
     "id": "arrays",
@@ -53,10 +83,20 @@
       "index",
       "element",
       "collection",
-      "length"
+      "length",
+      "position",
+      "ordered",
+      "zero",
+      "bounds",
+      "push",
+      "append"
     ],
     "excerpt": "Arrays store ordered values, and JavaScript array indexes start at zero.",
-    "body": "An array with length 3 has valid indexes 0, 1, and 2. Use the length property to reason about bounds, and remember that reading beyond the final index does not return another element. The last element lives at index `length - 1`. Arrays keep values in order, so position carries meaning: the first element is not interchangeable with the last. Adding an element grows the length by one; removing one shrinks it."
+    "body": "An array with length 3 has valid indexes 0, 1, and 2. Use the length property to reason about bounds, and remember that reading beyond the final index does not return another element. The last element lives at index `length - 1`. Arrays keep values in order, so position carries meaning: the first element is not interchangeable with the last. Adding an element grows the length by one; removing one shrinks it.",
+    "whenToUse": "Use an array (a list in Python) when several values belong together in order — scores, names, prices — and you need to reach them by position or process them all. For a single value, a plain variable is simpler.",
+    "example": "Worked example: `scores = [10, 20, 30]` has length 3. `scores[0]` is 10, `scores[2]` is 30, and `scores[3]` is out of bounds because the last valid index is length minus 1, which is 2.",
+    "commonMistakes": "Common mistakes: starting indexes at 1 instead of 0, reading index `length` instead of `length - 1` for the last element, and assuming two variables holding the same array are independent copies — in Python and JavaScript they can point at the same array, so changing one changes what the other sees.",
+    "edgeCases": "Edge cases: an empty array has length 0 and no valid index at all, so code must handle it before reading the first element. Negative indexes work in Python (`-1` is the last element) but not the same way in JavaScript, where `arr[-1]` is undefined."
   },
   {
     "id": "functions",
@@ -67,10 +107,19 @@
       "argument",
       "return",
       "input",
-      "output"
+      "output",
+      "call",
+      "define",
+      "reuse",
+      "helper",
+      "scope"
     ],
     "excerpt": "A function can take inputs through parameters and send a result back with return.",
-    "body": "Calling a function runs its body. `return` gives the caller a value and ends that function call. A parameter is the name in the definition; an argument is the value passed at a call site. A function that returns a value can be used inside a larger expression, while a function without `return` gives back `undefined` in JavaScript and `None` in Python. Small functions with one job are easier to test than one long function that does everything."
+    "body": "Calling a function runs its body. `return` gives the caller a value and ends that function call. A parameter is the name in the definition; an argument is the value passed at a call site. A function that returns a value can be used inside a larger expression, while a function without `return` gives back `undefined` in JavaScript and `None` in Python. Small functions with one job are easier to test than one long function that does everything.",
+    "whenToUse": "Write a function when the same steps are needed more than once, or when one clear job — greet, convert, check — deserves a name. Passing inputs as parameters keeps the function reusable for different values instead of one fixed case.",
+    "example": "Worked example: defining `def double(n): return n * 2` does not run the body. Calling `double(4)` runs it with n equal to 4 and returns 8, so `total = double(4) + 1` stores 9.",
+    "commonMistakes": "Common mistakes: printing a result instead of returning it, so the caller receives nothing; forgetting to call the function at all; mixing up parameter order at the call site; and expecting a variable created inside the function to exist outside it — local variables stay inside.",
+    "edgeCases": "Edge cases: a function with no return gives back None in Python and undefined in JavaScript. `return` ends the call immediately, so lines after it in the same branch never run. Calling a function with the wrong number of arguments raises an error in Python."
   },
   {
     "id": "array-iteration",
@@ -83,9 +132,19 @@
       "transform",
       "filter",
       "map",
-      "walk"
+      "walk",
+      "sum",
+      "count",
+      "each",
+      "every",
+      "total",
+      "maximum"
     ],
     "excerpt": "Array iteration visits every value in order, often building a running result such as a total or a count.",
-    "body": "To summarise a collection, start an accumulator before the loop \u2014 `total = 0` for a sum, `count = 0` for a count \u2014 then update it once per element inside the loop. Read the accumulator only after the loop finishes; inside the loop it holds a partial result. The same walk can filter (keep elements that pass a test) or transform (build a new array from each element). An empty array runs the loop zero times, so the accumulator keeps its starting value, which is why the starting value must be the right answer for an empty collection."
+    "body": "To summarise a collection, start an accumulator before the loop — `total = 0` for a sum, `count = 0` for a count — then update it once per element inside the loop. Read the accumulator only after the loop finishes; inside the loop it holds a partial result. The same walk can filter (keep elements that pass a test) or transform (build a new array from each element). An empty array runs the loop zero times, so the accumulator keeps its starting value, which is why the starting value must be the right answer for an empty collection.",
+    "whenToUse": "Iterate over an array when every element needs the same treatment — adding them up, counting matches, finding the biggest, building a new list. If you only need one known position, direct indexing is simpler than a walk.",
+    "example": "Worked example: to total [4, 1, 7], start `total = 0`, then add each element in turn: total becomes 4, then 5, then 12. The answer is read only after the loop finishes, when every element has been added.",
+    "commonMistakes": "Common mistakes: starting the accumulator inside the loop so it resets every iteration, starting a product at 0 instead of 1, returning from inside the loop after the first element, and updating the count for every element instead of only the ones that pass the test.",
+    "edgeCases": "Edge cases: an empty array never enters the loop, so the accumulator must start at the correct empty answer — 0 for a sum or count. For a maximum, starting at 0 fails when every value is negative; start from the first element or a very small value instead."
   }
 ]
