@@ -26,6 +26,7 @@ import { ErrorExplanation } from "@/components/coding/error-explanation";
 import { explainError } from "@/features/code-execution/error-explainer";
 import { recordReviewEvent } from "@/features/assessments/spaced-repetition";
 import { runJavaScript } from "@/lib/js/js-client";
+import { buildSampleRunProgram, formatSampleResult, parseSampleRunOutput, sampleCallLabel } from "@/features/code-execution/sample-run";
 
 const Monaco = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
@@ -441,9 +442,12 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
       setPythonLoading(firstRun);
       setMessage(firstRun ? "Loading Python runtime…" : action === "submit" ? "Running hidden tests locally…" : "Running Python locally…");
       try {
+        const pythonSampleCall = action === "run" ? sampleCallLabel(activeMissionId, missionDetail.functionName.python) : null;
         const pythonSource = action === "submit"
           ? `${submittedSource}\n${isCountDownMission ? buildCountDownHarness("python") : buildMissionHarness(activeMissionId, "python")}`
-          : submittedSource;
+          : action === "run"
+            ? buildSampleRunProgram(submittedSource, activeMissionId, "python", missionDetail.functionName.python) ?? submittedSource
+            : submittedSource;
         const result = await runPython(pythonSource, 12_000, action === "run" ? stdin : "");
         if ("error" in result) {
           const isTimeout = result.error.toLowerCase().includes("12-second");
@@ -470,15 +474,26 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
           setSubmission({ ...hiddenTests, mastery });
           recordCompletionIfPassed(hiddenTests.passed, hiddenTests.total);
           const passedThreshold = hiddenTests.passed / hiddenTests.total >= 0.6;
-          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${passedThreshold ? " Mastery was updated locally." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
+          const firstError = hiddenTests.cases.find((testCase) => testCase.error)?.error;
+          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${firstError ? ` Your code raised ${firstError} on a hidden test.` : ""}${passedThreshold ? " Mastery was updated locally." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
           if (passedThreshold) {
             const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
             setVivaQuestions(viva.questions);
             setVivaMessage(viva.message);
           }
         } else {
-          setExecution({ status: "completed", output: result.output, provider: "pyodide-local" });
-          setMessage(result.output.length > 0 ? "Python ran locally in your browser." : "Python ran locally with no output.");
+          const sample = pythonSampleCall ? parseSampleRunOutput(result.output, pythonSampleCall) : null;
+          if (sample?.error) {
+            setErrorCode("SAMPLE_CALL_ERROR");
+            setExecution({ status: "completed", output: sample.output, provider: "pyodide-local" });
+            setMessage(sample.error);
+          } else if (sample) {
+            setExecution({ status: "completed", output: [sample.output, formatSampleResult(sample)].filter(Boolean).join("\n"), provider: "pyodide-local" });
+            setMessage(`Python ran locally in your browser. ${formatSampleResult(sample)}`);
+          } else {
+            setExecution({ status: "completed", output: result.output, provider: "pyodide-local" });
+            setMessage(result.output.length > 0 ? "Python ran locally in your browser." : "Python ran locally with no output.");
+          }
         }
       } finally {
         setPythonLoading(false);
@@ -489,9 +504,12 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     if (language === "javascript") {
       setMessage(action === "run" ? "Running JavaScript locally…" : action === "hostile" ? "Running hostile input with a 12-second local timeout…" : "Running hidden tests locally…");
       try {
+        const javascriptSampleCall = action === "run" ? sampleCallLabel(activeMissionId, missionDetail.functionName.javascript) : null;
         const javascriptSource = action === "submit"
           ? `${submittedSource}\n${isCountDownMission ? buildCountDownHarness("javascript") : buildMissionHarness(activeMissionId, "javascript")}`
-          : submittedSource;
+          : action === "run"
+            ? buildSampleRunProgram(submittedSource, activeMissionId, "javascript", missionDetail.functionName.javascript) ?? submittedSource
+            : submittedSource;
         const result = await runJavaScript(javascriptSource, 12_000, action === "run" ? stdin : "");
         if ("error" in result) {
           const isTimeout = result.error.toLowerCase().includes("12-second");
@@ -518,15 +536,26 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
           }
           setSubmission({ ...hiddenTests, mastery });
           recordCompletionIfPassed(hiddenTests.passed, hiddenTests.total);
-          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${passedThreshold ? " Mastery was updated locally." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
+          const firstError = hiddenTests.cases.find((testCase) => testCase.error)?.error;
+          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${firstError ? ` Your code raised ${firstError} on a hidden test.` : ""}${passedThreshold ? " Mastery was updated locally." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
           if (passedThreshold) {
             const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
             setVivaQuestions(viva.questions);
             setVivaMessage(viva.message);
           }
         } else {
-          setExecution({ status: "completed", output: result.output, provider: "javascript-local" });
-          setMessage(result.output.length > 0 ? "JavaScript ran locally in your browser." : "JavaScript ran locally with no output.");
+          const sample = javascriptSampleCall ? parseSampleRunOutput(result.output, javascriptSampleCall) : null;
+          if (sample?.error) {
+            setErrorCode("SAMPLE_CALL_ERROR");
+            setExecution({ status: "completed", output: sample.output, provider: "javascript-local" });
+            setMessage(sample.error);
+          } else if (sample) {
+            setExecution({ status: "completed", output: [sample.output, formatSampleResult(sample)].filter(Boolean).join("\n"), provider: "javascript-local" });
+            setMessage(`JavaScript ran locally in your browser. ${formatSampleResult(sample)}`);
+          } else {
+            setExecution({ status: "completed", output: result.output, provider: "javascript-local" });
+            setMessage(result.output.length > 0 ? "JavaScript ran locally in your browser." : "JavaScript ran locally with no output.");
+          }
         }
       } finally {
         setPending(false);
@@ -569,7 +598,8 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         }
         setSubmission(candidate.data);
         recordCompletionIfPassed(candidate.data.passed, candidate.data.total);
-        setMessage(`${candidate.data.passed} of ${candidate.data.total} hidden tests passed. Mastery was updated.`);
+        const remoteFirstError = candidate.data.cases.find((testCase) => testCase.error)?.error;
+        setMessage(`${candidate.data.passed} of ${candidate.data.total} hidden tests passed.${remoteFirstError ? ` Your code raised ${remoteFirstError} on a hidden test.` : ""} Mastery was updated.`);
         if (action === "submit" && candidate.data.passed / candidate.data.total >= 0.6) {
           const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
           setVivaQuestions(viva.questions);
@@ -641,12 +671,14 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   // only adds meaning underneath. Remote/API failures are not code
   // errors, so only local Python/JS error text is explained.
   const rawRunError = (() => {
-    if (language === "typescript") return "";
-    const candidates = [traceError, execution?.stderr ?? "", hasError ? message : ""];
+    // TypeScript runs remotely: API/provider failures are not code
+    // errors, but a hidden-test case error is the learner's own error.
+    if (language === "typescript") return submission?.cases.find((testCase) => testCase.error)?.error ?? "";
+    const candidates = [traceError, execution?.stderr ?? "", submission?.cases.find((testCase) => testCase.error)?.error ?? "", hasError ? message : ""];
     for (const candidate of candidates) {
       if (candidate && explainError(candidate, language)) return candidate;
     }
-    return hasError && (errorCode === "PYODIDE_UNAVAILABLE" || errorCode === "JAVASCRIPT_WORKER_ERROR") ? message : traceError;
+    return hasError && (errorCode === "PYODIDE_UNAVAILABLE" || errorCode === "JAVASCRIPT_WORKER_ERROR" || errorCode === "SAMPLE_CALL_ERROR") ? message : traceError;
   })();
 
   return <div className="space-y-5">
@@ -669,7 +701,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
           <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/45">Hidden tests</span><span className={`text-[11px] font-bold ${submission.verdict === "passed" ? "text-[#9ae0c8]" : "text-white/75"}`}>{submission.passed} of {submission.total} passed</span></div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" role="presentation"><div className={`h-full rounded-full transition-all ${submission.verdict === "passed" ? "bg-[#55c86a]" : "bg-gradient-to-r from-brand-dark to-brand"}`} style={{ width: `${(submission.passed / submission.total) * 100}%` }} /></div>
           <div className="mt-3 flex flex-wrap gap-2">
-          {submission.cases.map((testCase, index) => <motion.span key={testCase.caseId} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 220, damping: 18, delay: index * 0.07 }} className={`rounded-full border px-2.5 py-1.5 text-xs font-bold ${testCase.passed ? "border-[#338f75]/50 bg-[#174b40] text-[#9ae0c8]" : "border-[#b35c53]/50 bg-[#542c2a] text-[#ffb3aa]"}`}>{testCase.passed ? <Check size={11} className="mr-1 inline" /> : null}Case {index + 1}: {testCase.passed ? "Pass" : <details className="ml-1 inline"><summary className="inline cursor-pointer">Fail</summary><span className="ml-2 font-normal">Expected output differs for {testCase.caseId}.</span></details>}</motion.span>)}
+          {submission.cases.map((testCase, index) => <motion.span key={testCase.caseId} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 220, damping: 18, delay: index * 0.07 }} className={`rounded-full border px-2.5 py-1.5 text-xs font-bold ${testCase.passed ? "border-[#338f75]/50 bg-[#174b40] text-[#9ae0c8]" : "border-[#b35c53]/50 bg-[#542c2a] text-[#ffb3aa]"}`}>{testCase.passed ? <Check size={11} className="mr-1 inline" /> : null}Case {index + 1}: {testCase.passed ? "Pass" : <details className="ml-1 inline"><summary className="inline cursor-pointer">Fail</summary><span className="ml-2 font-normal">{testCase.error ? `Your code raised: ${testCase.error}` : `Expected output differs for ${testCase.caseId}.`}</span></details>}</motion.span>)}
           </div>
         </div>}
         {vivaQuestions.length > 0 && <section aria-labelledby="viva-heading" className="mt-5 border-t border-white/10 pt-4">
