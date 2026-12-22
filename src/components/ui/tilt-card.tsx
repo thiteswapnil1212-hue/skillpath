@@ -11,7 +11,7 @@ import { motion, useMotionValue, useReducedMotion, useSpring } from "framer-moti
 export function TiltCard({
   children,
   className = "",
-  maxTilt = 7,
+  maxTilt = 12,
 }: {
   children: ReactNode;
   className?: string;
