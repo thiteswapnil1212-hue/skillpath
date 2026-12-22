@@ -16,6 +16,10 @@ export interface MissionHiddenTests {
   id: string;
   functionName: { typescript: string; javascript: string; python: string };
   cases: MissionHiddenTestCase[];
+  /** When true, a case only passes if the arguments are byte-identical
+   * (by JSON) after the call — the mission spec promises the input is
+   * left unchanged (sort-array). */
+  preserveInput?: boolean;
 }
 
 export interface HiddenTestCaseResult {
@@ -131,6 +135,7 @@ export const MISSION_HIDDEN_TESTS: Record<string, MissionHiddenTests> = {
   },
   "sort-array": {
     id: "sort-array",
+    preserveInput: true,
     functionName: { typescript: "sortArray", javascript: "sortArray", python: "sort_array" },
     cases: [
       { caseId: "sort-312", args: [[3, 1, 2]], expected: [1, 2, 3] },
@@ -226,8 +231,9 @@ __skillpath_cases = json.loads('${pythonCasesLiteral(tests)}')
 __skillpath_results = []
 for __case in __skillpath_cases:
     try:
+        __before = json.dumps(__case["args"], sort_keys=True)
         __actual = ${fn}(*__case["args"])
-        __passed = json.dumps(__actual, sort_keys=True) == json.dumps(__case["expected"], sort_keys=True)
+        __passed = json.dumps(__actual, sort_keys=True) == json.dumps(__case["expected"], sort_keys=True)${tests.preserveInput ? ' and json.dumps(__case["args"], sort_keys=True) == __before' : ''}
         __skillpath_results.append({"caseId": __case["caseId"], "passed": __passed})
     except Exception:
         __skillpath_results.append({"caseId": __case["caseId"], "passed": False})
@@ -243,8 +249,9 @@ print("${MISSION_HIDDEN_TEST_RESULT_MARKER}" + json.dumps(__skillpath_results, s
 const __skillpathCases = ${JSON.stringify(tests.cases)};
 const __skillpathResults = __skillpathCases.map(({ caseId, args, expected }) => {
   try {
+    const __before = JSON.stringify(args);
     const actual = ${call};
-    return { caseId, passed: JSON.stringify(actual) === JSON.stringify(expected) };
+    return { caseId, passed: JSON.stringify(actual) === JSON.stringify(expected)${tests.preserveInput ? ' && JSON.stringify(args) === __before' : ''} };
   } catch {
     return { caseId, passed: false };
   }
