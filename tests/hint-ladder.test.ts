@@ -5,7 +5,7 @@ import { withHintLevel } from "@/features/assessments/hint-usage";
 
 describe("mission hint ladder content", () => {
   it("covers every learning mission with all three levels", () => {
-    expect(LEARNING_MISSIONS).toHaveLength(15);
+    expect(LEARNING_MISSIONS).toHaveLength(30);
     for (const mission of LEARNING_MISSIONS) {
       const ladder = getMissionHints(mission.id);
       expect(ladder, `missing hints for ${mission.id}`).not.toBeNull();
