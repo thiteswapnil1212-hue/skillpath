@@ -7,10 +7,9 @@ interface BankQuestion extends AssessmentQuestion {
   explanation: string;
 }
 
-// Check-in bank: 18 original questions, three per concept across all six
-// concepts, so every concept is measured — arrays, functions, and
-// array-iteration were previously never asked about. A check-in serves two
-// questions per concept (12 total), chosen at random from the three, so
+// Check-in bank: 30 original questions, five per concept across all six
+// concepts, so every concept is measured. A check-in serves two
+// questions per concept (12 total), chosen at random from the five, so
 // repeat check-ins are not identical and a concept answered correctly twice
 // honestly reaches the prerequisite threshold (one correct answer alone
 // only reaches ~0.60, below the 0.65 bar).
@@ -177,6 +176,114 @@ const QUESTION_BANK: readonly BankQuestion[] = [
     correctChoiceId: "c",
     explanation: "result becomes [2, 4, 6], so result[2] is 6.",
   },
+  {
+    id: "variables-4",
+    prompt: "What value does `total` hold after this code runs?\n\nlet price = 50;\nlet total = price;\ntotal = total - 10;",
+    choices: [{ id: "a", text: "50" }, { id: "b", text: "40" }, { id: "c", text: "10" }, { id: "d", text: "60" }],
+    conceptId: "variables",
+    difficulty: "starter",
+    correctChoiceId: "b",
+    explanation: "total copies 50, then 10 is subtracted, leaving 40. price itself does not change.",
+  },
+  {
+    id: "variables-5",
+    prompt: "What value does `name` hold after this code runs?\n\nlet name = 'Asha';\nname = name + ' Rao';",
+    choices: [{ id: "a", text: "Asha" }, { id: "b", text: "Rao" }, { id: "c", text: "Asha Rao" }, { id: "d", text: "undefined" }],
+    conceptId: "variables",
+    difficulty: "developing",
+    correctChoiceId: "c",
+    explanation: "Joining strings with + appends ' Rao' to the current value, giving 'Asha Rao'.",
+  },
+  {
+    id: "conditionals-4",
+    prompt: "What is printed?\n\nlet temp = 30;\nif (temp >= 30) {\n  console.log('Hot');\n} else {\n  console.log('Cool');\n}",
+    choices: [{ id: "a", text: "Hot" }, { id: "b", text: "Cool" }, { id: "c", text: "Both" }, { id: "d", text: "Nothing" }],
+    conceptId: "conditionals",
+    difficulty: "starter",
+    correctChoiceId: "a",
+    explanation: "30 >= 30 is true, so the first branch prints Hot.",
+  },
+  {
+    id: "conditionals-5",
+    prompt: "What is printed?\n\nlet n = 7;\nif (n % 2 === 0) {\n  console.log('Even');\n} else {\n  console.log('Odd');\n}",
+    choices: [{ id: "a", text: "Even" }, { id: "b", text: "Odd" }, { id: "c", text: "7" }, { id: "d", text: "Nothing" }],
+    conceptId: "conditionals",
+    difficulty: "developing",
+    correctChoiceId: "b",
+    explanation: "7 % 2 leaves remainder 1, not 0, so the else branch prints Odd.",
+  },
+  {
+    id: "loops-4",
+    prompt: "What value does `result` hold after this loop?\n\nlet result = 1;\nfor (let i = 1; i <= 4; i++) {\n  result = result * i;\n}",
+    choices: [{ id: "a", text: "10" }, { id: "b", text: "24" }, { id: "c", text: "4" }, { id: "d", text: "16" }],
+    conceptId: "loops",
+    difficulty: "developing",
+    correctChoiceId: "b",
+    explanation: "result multiplies by 1, 2, 3, then 4: 1 \u00d7 2 \u00d7 3 \u00d7 4 = 24.",
+  },
+  {
+    id: "loops-5",
+    prompt: "How many times does this loop print?\n\nlet n = 8;\nwhile (n > 1) {\n  console.log(n);\n  n = n / 2;\n}",
+    choices: [{ id: "a", text: "2 times" }, { id: "b", text: "3 times" }, { id: "c", text: "4 times" }, { id: "d", text: "8 times" }],
+    conceptId: "loops",
+    difficulty: "stretch",
+    correctChoiceId: "b",
+    explanation: "n is 8, then 4, then 2 \u2014 three prints. Next n becomes 1 and the loop stops.",
+  },
+  {
+    id: "arrays-4",
+    prompt: "What does this code print?\n\nlet scores = [10, 20, 30];\nscores[1] = 25;\nconsole.log(scores[0] + scores[1]);",
+    choices: [{ id: "a", text: "30" }, { id: "b", text: "35" }, { id: "c", text: "55" }, { id: "d", text: "25" }],
+    conceptId: "arrays",
+    difficulty: "developing",
+    correctChoiceId: "b",
+    explanation: "scores[1] becomes 25, so scores[0] + scores[1] is 10 + 25 = 35.",
+  },
+  {
+    id: "arrays-5",
+    prompt: "What does this code print?\n\nlet items = ['pen', 'book'];\nconsole.log(items.length);",
+    choices: [{ id: "a", text: "1" }, { id: "b", text: "2" }, { id: "c", text: "3" }, { id: "d", text: "undefined" }],
+    conceptId: "arrays",
+    difficulty: "starter",
+    correctChoiceId: "b",
+    explanation: "The list holds two values, so its length is 2.",
+  },
+  {
+    id: "functions-4",
+    prompt: "What does this code print?\n\nfunction square(n) {\n  return n * n;\n}\nconsole.log(square(3) + square(4));",
+    choices: [{ id: "a", text: "7" }, { id: "b", text: "25" }, { id: "c", text: "49" }, { id: "d", text: "12" }],
+    conceptId: "functions",
+    difficulty: "developing",
+    correctChoiceId: "b",
+    explanation: "square(3) is 9 and square(4) is 16, so the sum is 25.",
+  },
+  {
+    id: "functions-5",
+    prompt: "What does this code print?\n\nfunction shout(word) {\n  console.log(word);\n}\nconsole.log(shout('Hi'));",
+    choices: [{ id: "a", text: "Hi" }, { id: "b", text: "undefined" }, { id: "c", text: "Hi, then undefined" }, { id: "d", text: "Nothing" }],
+    conceptId: "functions",
+    difficulty: "stretch",
+    correctChoiceId: "c",
+    explanation: "shout prints Hi but returns nothing, so the outer console.log prints undefined.",
+  },
+  {
+    id: "array-iteration-4",
+    prompt: "What value does `biggest` hold after this loop?\n\nlet biggest = 0;\nfor (const value of [3, 9, 4]) {\n  if (value > biggest) {\n    biggest = value;\n  }\n}",
+    choices: [{ id: "a", text: "3" }, { id: "b", text: "4" }, { id: "c", text: "9" }, { id: "d", text: "16" }],
+    conceptId: "array-iteration",
+    difficulty: "developing",
+    correctChoiceId: "c",
+    explanation: "biggest rises to 3, then 9, and 4 does not beat it, so it ends at 9.",
+  },
+  {
+    id: "array-iteration-5",
+    prompt: "What does this code print?\n\nlet words = [];\nfor (const value of [1, 2, 3]) {\n  if (value % 2 === 1) {\n    words.push(value);\n  }\n}\nconsole.log(words.length);",
+    choices: [{ id: "a", text: "1" }, { id: "b", text: "2" }, { id: "c", text: "3" }, { id: "d", text: "0" }],
+    conceptId: "array-iteration",
+    difficulty: "stretch",
+    correctChoiceId: "b",
+    explanation: "Only the odd values 1 and 3 are pushed, so the list length is 2.",
+  },
 ];
 
 export const CHECK_IN_BANK_SIZE = QUESTION_BANK.length;
@@ -194,7 +301,7 @@ function toPublicQuestion(question: BankQuestion): AssessmentQuestion {
 
 /**
  * One check-in: two questions per concept (12 total), chosen at random
- * from the three in the bank for that concept. `random` is injectable so
+ * from the five in the bank for that concept. `random` is injectable so
  * tests can pin the selection. Correct answers never leave this module
  * through the public questions.
  */
