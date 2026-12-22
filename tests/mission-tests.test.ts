@@ -142,6 +142,20 @@ describe("array-sum hidden tests", () => {
     expect(buildMissionHarness("array-sum", "python")).toContain(marker);
   });
 
+  it("sort-array harness also verifies the input array is left unchanged, in every language", () => {
+    for (const language of ["typescript", "javascript"] as const) {
+      const harness = buildMissionHarness("sort-array", language);
+      expect(harness).toContain("const __before = JSON.stringify(args);");
+      expect(harness).toContain("JSON.stringify(args) === __before");
+    }
+    const pythonHarness = buildMissionHarness("sort-array", "python");
+    expect(pythonHarness).toContain("__before = json.dumps(__case[\"args\"], sort_keys=True)");
+    expect(pythonHarness).toContain('json.dumps(__case["args"], sort_keys=True) == __before');
+    // Missions without the preserve-input promise keep the plain harness.
+    expect(buildMissionHarness("array-sum", "javascript")).not.toContain("__before");
+    expect(buildMissionHarness("array-sum", "python")).not.toContain("__before");
+  });
+
   it("counts failures and rejects malformed output, wrong case ids, and unknown missions", () => {
     const failingOutput = `${marker}${JSON.stringify(passingCases.map((item, index) => ({ ...item, passed: index < 3 })))}\n`;
     expect(parseMissionTestOutput(failingOutput, "array-sum")).toMatchObject({ passed: 3, total: 5, verdict: "failed" });
