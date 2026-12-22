@@ -1,10 +1,15 @@
 import { z } from "zod";
 import { clearDemoTeacherSession, isTeacherDemoModeEnabled, setDemoTeacherSession } from "@/lib/auth/teacher-session";
 import { apiFailure, apiSuccess } from "@/types/api";
+import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 
 const credentialsSchema = z.object({ email: z.string().trim().min(1).max(254), password: z.string().min(1).max(1024) }).strict();
 
 export async function POST(request: Request): Promise<Response> {
+  // Demo entry is intentionally open, but not a loop target: cap session
+  // minting per IP (per-instance in-memory; see src/lib/rate-limit.ts).
+  const limit = checkRateLimit(rateLimitKey(request, "teacher-demo-login"), 20, 60_000);
+  if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds);
   if (!isTeacherDemoModeEnabled()) return Response.json(apiFailure("DEMO_MODE_DISABLED", "Use your authorized teacher account."), { status: 403 });
   let body: unknown;
   try { body = await request.json(); } catch { return Response.json(apiFailure("INVALID_JSON", "Request body must be valid JSON."), { status: 400 }); }
