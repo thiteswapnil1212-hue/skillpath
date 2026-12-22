@@ -4,15 +4,15 @@
 
 SkillPath is an adaptive coding-learning workspace for students and teachers. It was built as a team hackathon project for PS2 — Adaptive Learning and Assessment Portal.
 
-**Live demo (team deployment):** https://devkraft-black.vercel.app/
+**Live demo:** https://skillpath-rose.vercel.app/ (demo mode, no account needed) · Team deployment: https://devkraft-black.vercel.app/
 
-The workspace shows only saved learner and teacher activity. Empty states are used until real activity is recorded — no sample learner, class, assignment, or activity records are created automatically. The landing page shows `0+` counters until real data exists.
+The public demo runs without any configuration: a clearly labelled demo learner with sample progress, 15 coding missions across 6 concepts in 3 languages, and local browser execution. Real accounts, classes, and persistent analytics need the Supabase environment variables below — until they are set, those surfaces stay in demo mode and say so.
 
 ## Screenshots
 
 ![SkillPath landing page](docs/screenshots/landing.png)
 
-Landing page — dark hero 'Learn with direction.' with a spiral starfield; stats 6+ concepts mapped, 24+ focused missions, 3+ languages ready. Screenshot of the live demo, 20 Nov 2026.
+Landing page — dark hero 'Learn with direction.' with a 3D concept constellation; stats are counted from the real mission data (6 concepts, 15 missions, 3 languages).
 
 ## What it does
 
@@ -20,7 +20,7 @@ Landing page — dark hero 'Learn with direction.' with a spiral starfield; stat
 
 - A concept map and learning pages that show what to learn next.
 - A student dashboard with saved concept estimates and a deterministic next-mission recommendation when progress exists.
-- A coding arena with a Monaco editor, session replay, and an explanation viva revealed on Submit (even if the hidden tests fail).
+- A coding arena with a Monaco editor: 15 missions, each with 5 hidden tests, draft autosave, stdin for local runs, a Python step-by-step trace visualizer, local code-check hints for common mistakes, and an explanation viva on Submit (even if the hidden tests fail). Spaced-repetition reviews and real practice minutes are recorded locally in the browser.
 - Assessments with server-served questions and server-validated scoring, tracked per concept with Bayesian Knowledge Tracing (BKT) mastery.
 
 **For teachers**
@@ -259,7 +259,7 @@ flowchart TB
     Vercel -.-> DataDir[".data/ — local dev only<br/>ignored, not durable storage"]
 ```
 
-- **Live demo** runs on Vercel at https://devkraft-black.vercel.app/ (Next.js 16 App Router).
+- **Live demo** runs on Vercel at https://skillpath-rose.vercel.app/ in demo mode (no env vars); the team deployment is https://devkraft-black.vercel.app/.
 - **Supabase is optional.** Without credentials the app runs locally with `.data/` files; with credentials it uses Postgres + Auth. The browser uses the Supabase public key; authoritative grading uses the server-only `SUPABASE_SERVICE_ROLE_KEY`, because student RLS must never expose answer keys.
 - **Python runs in the browser** via the pinned Pyodide Web Worker (`public/pyodide-worker.js`). JDoodle / Judge0 are disabled by default and only opt in with `JDOODLE_EXECUTION_ENABLED=true` plus server-side credentials; arena execution through JDoodle has a 12-second request timeout.
 - **Teacher document understanding** uses Gemini from server routes only (`GEMINI_API_KEY`), with Ollama (`OLLAMA_BASE_URL`, `OLLAMA_MODEL`) as an optional fallback when Gemini is unavailable or fails output/grounding validation. PDFs/PPTX still require Gemini for extraction.
@@ -270,10 +270,10 @@ flowchart TB
 - Student dashboard with saved concept estimates and a deterministic next-mission recommendation when progress exists.
 - Teacher assignment workspace with saved drafts, review, publishing, and honest empty analytics states.
 - Server-served assessment questions and server-validated scoring with per-concept BKT mastery saved for an anonymous browser learner.
-- Monaco code editor with TypeScript, JavaScript, and Python starter snippets. The arena can run visible samples and five hidden `countDown` cases through an explicitly enabled JDoodle provider; submissions update mastery.
+- Monaco code editor (font/theme/tab settings, incl. high contrast) with TypeScript, JavaScript, and Python starters for all 15 missions. Python and JavaScript run locally in the browser with 5 hidden tests each; TypeScript needs the gated, signed-in remote execution provider. Submissions update mastery estimates.
 - Arena attempts keep an event timeline in browser local storage and show a replay scrubber with integrity signals explicitly flagged for human review.
 - Submitting a solution reveals an explanation viva generated from the submitted identifiers — even when the hidden tests fail or the execution provider is disabled; heuristic answers update mastery without sending source to an external API.
-- Local concept-note keyword retrieval and separate deterministic mentor heuristics. No generated explanation is connected.
+- Grounded mentor: keyword retrieval over 6 concept notes with deterministic heuristics; a generated explanation appears only when a model is configured server-side and its answer stays inside the retrieved notes, otherwise the mentor abstains honestly.
 - Typed domain and API contracts, Supabase SSR/browser client helpers, and adaptive-learning unit tests.
 
 ## Start locally
@@ -296,6 +296,8 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+Tests are written but CI is not wired yet: adding `.github/workflows/ci.yml` (checkout, Node 22, `npm ci`, then the four commands above) is a manual GitHub-web step. Until it lands, the Vercel build (compile + typecheck) is the only automated signal — do not claim tests pass.
 
 ## Integrations and planned work
 
@@ -326,12 +328,12 @@ docs/              Architecture, API contracts, setup, and team workflow
 
 ## Honest limits
 
-- **No real authentication.** The anonymous learner cookie is a local-development identity, not an account system.
-- **No sample data.** Every surface shows honest empty states until real learner or teacher activity is recorded.
+- **Accounts are code-complete but not live on the demo.** Supabase email auth, classes, and analytics need `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` in Vercel plus the Phase 2 migration applied in Supabase. Teacher role is granted server-side only (`app_metadata.role`); a self-chosen teacher role at signup is a request, not a grant.
+- **Demo data is labelled.** The demo learner's sample progress is marked DEMO MODE everywhere; real surfaces show honest empty states until real activity is recorded. No testimonials, user counts, or leaderboards.
 - **No remote code execution on the live demo.** JDoodle and Judge0 are disabled unless explicitly configured with server-side credentials; Python runs locally in the browser via Pyodide.
 - **No embeddings, vector database, or fine-tuning.** RAG is keyword retrieval; the mentor is deterministic heuristics.
 - **No generated explanations connected by default.** The viva is generated from submitted identifiers with heuristic answers.
-- **No persistent analytics yet.** Session replay, code viva, persistent analytics, and validated adaptive-model parameters remain future work.
+- **Mastery is an estimate.** BKT parameters are illustrative and uncalibrated (no real learner data yet); the check-in is practice, not a validated assessment.
 - **Supabase is optional and local-first.** Without it, mastery and teacher state live in the ignored `.data/` directory, which is not durable storage.
 
 ## Team
