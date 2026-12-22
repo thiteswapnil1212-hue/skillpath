@@ -25,6 +25,8 @@ import { HintLadder } from "@/components/coding/hint-ladder";
 import { ErrorExplanation } from "@/components/coding/error-explanation";
 import { explainError } from "@/features/code-execution/error-explainer";
 import { recordReviewEvent } from "@/features/assessments/spaced-repetition";
+import { recordAttempt } from "@/features/assessments/solution-history";
+import { highestHintLevel } from "@/features/assessments/hint-usage";
 import { runJavaScript } from "@/lib/js/js-client";
 import { buildSampleRunProgram, formatSampleResult, parseSampleRunOutput, sampleCallLabel } from "@/features/code-execution/sample-run";
 
@@ -386,6 +388,18 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     // Spaced repetition: a real pass schedules/advances concept reviews;
     // failing a due review resets it to tomorrow. Local records only.
     try { recordReviewEvent(learnerId, MISSION_CONCEPTS[activeMissionId] ?? ["loops"], passedThreshold); } catch { /* best-effort */ }
+    // Attempt history (F13): every real submit is recorded locally with
+    // the highest hint level opened for this mission.
+    try {
+      recordAttempt(learnerId, {
+        missionId: activeMissionId,
+        at: new Date().toISOString(),
+        language,
+        passed,
+        total,
+        hintLevel: highestHintLevel(learnerId, activeMissionId),
+      });
+    } catch { /* best-effort */ }
     if (!passedThreshold) return;
     try { markMissionCompleted(learnerId, activeMissionId); } catch { /* best-effort */ }
   }
