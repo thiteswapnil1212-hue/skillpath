@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "SkillPath — Learn with direction. 15 coding missions across 6 concepts.";
+export const alt = "SkillPath — Learn with direction. 30 coding missions across 6 concepts.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -27,7 +27,7 @@ export default function OpenGraphImage() {
           Learn with direction.
         </div>
         <div style={{ display: "flex", marginTop: 32, fontSize: 34, lineHeight: 1.4, color: "#c9c2b4" }}>
-          15 coding missions · 6 concepts · Python, JavaScript, TypeScript
+          30 coding missions · 6 concepts · Python, JavaScript, TypeScript
         </div>
         <div style={{ display: "flex", marginTop: 20, fontSize: 30, lineHeight: 1.4, color: "#c9c2b4" }}>
           Hidden tests, explain-your-solution viva, notes-grounded mentor. Try the demo.
