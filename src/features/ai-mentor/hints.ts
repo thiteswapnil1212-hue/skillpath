@@ -1,5 +1,6 @@
 import type { ConceptId, MentorHint } from "@/types/domain";
 import {
+  RETRIEVAL_SCORE_THRESHOLD,
   bestChunkForConcept,
   retrieveConceptChunks,
   type RetrievedChunk,
@@ -14,18 +15,41 @@ export interface MentorResponse {
 }
 
 /**
- * Chunk retrieval with mission context: when the arena passes the current
- * mission's concept, that concept's best-matching section is guaranteed
- * the first slot, so hints stay relevant to what the learner is actually
- * practising. Only the concept id crosses this boundary — never student
- * source code. Without a mission concept, a query whose best BM25 score
- * is below the retrieval threshold retrieves nothing (honest abstention).
+ * How close the mission concept's best chunk must score to the top BM25
+ * chunk before mission context may promote it to the first slot. Below
+ * this ratio the question is clearly about something else, so pure BM25
+ * order stands.
+ */
+const MISSION_BOOST_MIN_RATIO = 0.6;
+
+/**
+ * Chunk retrieval with mission context. Ranking rule, in order:
+ *
+ * 1. Abstention wins: if no chunk in the corpus clears the BM25
+ *    threshold, retrieval returns [] even inside a mission — mission
+ *    context never manufactures relevance for an out-of-scope question,
+ *    and the mentor shows its honest not-covered copy.
+ * 2. Mission boost, not override: the mission concept's best chunk is
+ *    promoted to the first slot only when it clears the threshold itself
+ *    AND scores at least MISSION_BOOST_MIN_RATIO of the top chunk. A
+ *    clearly stronger other-concept chunk (a loop question asked on an
+ *    array mission) keeps first place.
+ * 3. Otherwise pure BM25 order.
+ *
+ * Only the concept id crosses this boundary — never student source code.
  */
 export function retrieveForMentor(query: string, conceptId?: string): RetrievedChunk[] {
   const retrieved = retrieveConceptChunks(query, 3);
-  if (!conceptId) return retrieved;
+  if (!conceptId || retrieved.length === 0) return retrieved;
   const missionChunk = bestChunkForConcept(conceptId, query);
   if (!missionChunk) return retrieved;
+  const topScore = retrieved[0].score;
+  if (
+    missionChunk.score < RETRIEVAL_SCORE_THRESHOLD ||
+    missionChunk.score < topScore * MISSION_BOOST_MIN_RATIO
+  ) {
+    return retrieved;
+  }
   const rest = retrieved.filter(({ chunk }) => chunk.id !== missionChunk.chunk.id);
   return [missionChunk, ...rest].slice(0, 3);
 }
