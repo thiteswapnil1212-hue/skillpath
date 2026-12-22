@@ -1,5 +1,7 @@
 "use client";
 
+import { buildTraceProgram, parseTraceOutput, traceSampleCall, type TraceResult } from "@/features/code-execution/trace";
+
 export type PyodideStatus = "idle" | "loading" | "ready";
 
 type WorkerResponse = {
@@ -134,4 +136,31 @@ export function runPython(code: string, timeoutMs = 12_000, stdin = ""): Promise
       disposeWorker("The local Python runtime could not receive the program.");
     }
   });
+}
+
+/**
+ * Trace the learner's Python function with the mission's public sample
+ * call. Runs entirely in the Pyodide worker; the source never leaves
+ * the browser. Returns the shaped trace, or a plain error message.
+ */
+export async function tracePython(
+  source: string,
+  missionId: string,
+  timeoutMs = 12_000,
+): Promise<{ trace: TraceResult } | { error: string }> {
+  const sampleCall = traceSampleCall(missionId);
+  if (!sampleCall) {
+    return { error: "Tracing is not available for this mission yet." };
+  }
+  const result = await runPython(buildTraceProgram(source, sampleCall), timeoutMs);
+  if ("error" in result) {
+    // The learner's own top-level code raised before the harness ran.
+    const lastLine = result.error.trim().split("\n").filter(Boolean).pop() ?? result.error;
+    return { error: `Your code raised an error before tracing could start: ${lastLine}` };
+  }
+  const trace = parseTraceOutput(result.output, sampleCall);
+  if (!trace) {
+    return { error: "The trace could not be read. Check that your function is defined and try again." };
+  }
+  return { trace };
 }
