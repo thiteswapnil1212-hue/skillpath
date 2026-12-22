@@ -105,6 +105,17 @@ export function getStatus(): PyodideStatus {
   return status;
 }
 
+/**
+ * Starts loading the Python runtime in the background (F57) so the first
+ * Run does not pay the full multi-MB download. Safe to call repeatedly and
+ * on browsers without Worker support; failures surface on the first real
+ * run exactly as before.
+ */
+export function preloadPython(): void {
+  if (status !== "idle") return;
+  try { getWorker(); } catch { /* first run reports the real error */ }
+}
+
 export function runPython(code: string, timeoutMs = 12_000, stdin = ""): Promise<{ output: string } | { error: string }> {
   return new Promise((resolve) => {
     let activeWorker: Worker;
