@@ -132,6 +132,8 @@ export interface MentorHint {
   title: string;
   text: string;
   relatedConceptIds: ConceptId[];
+  /** Exact note sections cited, e.g. "loops#common-mistakes". */
+  sourceChunkIds?: string[];
 }
 
 export interface LikelyMistakeExplanation {
