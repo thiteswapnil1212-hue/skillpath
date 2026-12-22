@@ -9,7 +9,7 @@ import type { TraceResult } from "@/features/code-execution/trace";
  * variables table per step. All data comes from the learner's own
  * browser run — nothing here is fetched or seeded.
  */
-export function TracePanel({ trace, source }: { trace: TraceResult; source: string }) {
+export function TracePanel({ trace, source, stale = false }: { trace: TraceResult; source: string; stale?: boolean }) {
   const [stepIndex, setStepIndex] = useState(0);
   const total = trace.steps.length;
 
@@ -44,6 +44,11 @@ export function TracePanel({ trace, source }: { trace: TraceResult; source: stri
       <p className="mt-1 text-[11px] leading-5 text-white/55">
         Your Python ran step by step in this browser with the public sample call. Watch each line and how the variables change.
       </p>
+      {stale && (
+        <p role="status" className="mt-2 rounded-lg bg-brand/[.07] px-3 py-2 text-xs leading-5 text-[#e8bd64]">
+          Code changed since this trace — the lines and steps below are the version you traced. Trace again to see the new code run.
+        </p>
+      )}
 
       <div className="mt-3 grid gap-3 md:grid-cols-[1.2fr_0.8fr]">
         <ol aria-label="Traced source lines" className="max-h-64 overflow-auto rounded-lg bg-black/25 p-2 font-mono text-xs leading-6">
