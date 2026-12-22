@@ -118,6 +118,10 @@ export default function ConceptConstellationCanvas() {
 
     let pointerX = 0;
     let pointerY = 0;
+    // Smoothed lean values, lerped toward the pointer each frame so the
+    // scene visibly swings as the mouse crosses the hero.
+    let leanX = 0;
+    let leanY = 0;
     function onPointer(event: PointerEvent) {
       pointerX = (event.clientX / window.innerWidth - 0.5) * 2;
       pointerY = (event.clientY / window.innerHeight - 0.5) * 2;
@@ -141,9 +145,12 @@ export default function ConceptConstellationCanvas() {
     const clock = new THREE.Clock();
     function frame() {
       const t = clock.getElapsedTime();
-      group.rotation.y = Math.sin(t * 0.16) * 0.34 + pointerX * 0.22;
-      group.rotation.x = Math.cos(t * 0.13) * 0.10 - pointerY * 0.14;
-      group.position.y = Math.sin(t * 0.55) * 0.14;
+      leanX += (pointerX - leanX) * 0.06;
+      leanY += (pointerY - leanY) * 0.06;
+      group.rotation.y = Math.sin(t * 0.16) * 0.34 + leanX * 0.5;
+      group.rotation.x = Math.cos(t * 0.13) * 0.10 - leanY * 0.3;
+      group.position.x = leanX * 0.45;
+      group.position.y = Math.sin(t * 0.55) * 0.14 - leanY * 0.22;
       nodes.forEach((node) => {
         const s = 1 + Math.sin(t * 1.7 + node.userData.phase) * 0.16;
         node.scale.setScalar(s);
