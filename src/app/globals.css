@@ -210,3 +210,7 @@ pre, code { font-family: var(--font-mono); }
   .aurora::before, .progress-fill-animated::after, .skeleton-shimmer::after, .graph-flow, .float-slow { animation: none !important; }
   .cta-shine::after { display: none; }
 }
+
+/* Text size (F55): root scaling so rem-based text grows together. */
+html[data-text-size="small"] { font-size: 93.75%; }
+html[data-text-size="large"] { font-size: 112.5%; }
