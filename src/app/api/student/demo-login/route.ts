@@ -2,10 +2,15 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { clearDemoStudentSession, isStudentDemoModeEnabled, setDemoStudentSession } from "@/lib/auth/student-session";
 import { apiFailure, apiSuccess } from "@/types/api";
+import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 
 const credentialsSchema = z.object({ email: z.string().trim().min(1).max(254), password: z.string().min(1).max(1024) }).strict();
 
 export async function POST(request: Request): Promise<Response> {
+  // Demo entry is intentionally open, but not a loop target: cap session
+  // minting per IP (per-instance in-memory; see src/lib/rate-limit.ts).
+  const limit = checkRateLimit(rateLimitKey(request, "student-demo-login"), 20, 60_000);
+  if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds);
   if (!isStudentDemoModeEnabled()) {
     return Response.json(apiFailure("DEMO_MODE_DISABLED", "Demo student access is disabled. Use your assigned student account."), { status: 403 });
   }
