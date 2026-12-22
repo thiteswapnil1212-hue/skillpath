@@ -168,10 +168,14 @@ pre, code { font-family: var(--font-mono); }
 .tilt-inner { transform-style: preserve-3d; will-change: transform; }
 .tilt-glare {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
-  background: radial-gradient(420px circle at var(--glare-x,50%) var(--glare-y,50%), rgba(232,185,106,.16), transparent 55%);
+  background: radial-gradient(520px circle at var(--glare-x,50%) var(--glare-y,50%), rgba(232,185,106,.30), transparent 55%);
   transition: opacity .35s ease;
 }
 .group:hover .tilt-glare { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .tilt-inner { transition: box-shadow .35s ease; }
+  .tilt-inner:hover { box-shadow: 0 24px 48px -18px rgba(0,0,0,.65), 0 0 0 1px rgba(232,185,106,.22), 0 12px 32px -12px rgba(232,185,106,.28); }
+}
 .progress-fill-animated { position: relative; overflow: hidden; transition: width .8s cubic-bezier(.2,.75,.25,1); }
 .progress-fill-animated::after {
   content: ""; position: absolute; inset: 0;
