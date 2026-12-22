@@ -9,6 +9,7 @@ import { CONCEPT_GRAPH, getConcept } from "@/features/adaptive-learning/concept-
 import { getConceptNote } from "@/features/rag/retrieve-concept";
 import { ARENA_MISSION_DETAILS, LEARNING_MISSIONS } from "@/data/learning";
 import type { ConceptId } from "@/types/domain";
+import { BookmarkButton } from "@/components/learning/bookmark-button";
 
 export function generateStaticParams() {
   return CONCEPT_GRAPH.map((concept) => ({ conceptId: concept.id }));
@@ -45,15 +46,19 @@ export default async function ConceptPage({ params }: { params: Promise<{ concep
         {note ? <>
           <p className="mt-4 text-base font-semibold leading-7 text-ink">{note.excerpt}</p>
           <p className="mt-4 text-sm leading-7 text-muted">{note.body}</p>
+          {note.example ? <div className="mt-5 rounded-2xl border-2 border-brand/50 bg-brand/[.06] px-5 py-4">
+            <h2 className="text-sm font-bold text-brand">Worked example — step by step</h2>
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-ink">{note.example}</p>
+          </div> : null}
           {([
             ["When to use it", note.whenToUse],
-            ["Worked example", note.example],
             ["Common mistakes", note.commonMistakes],
             ["Edge cases", note.edgeCases],
           ] as const).map(([heading, text]) => text ? <div key={heading} className="mt-5">
             <h2 className="text-sm font-bold text-ink">{heading}</h2>
             <p className="mt-1.5 text-sm leading-7 text-muted">{text}</p>
           </div> : null)}
+          <div className="mt-5"><BookmarkButton kind="concept" id={concept.id} title={concept.title} href={`/learn/${concept.id}`} /></div>
           <p className="mt-5 border-t border-[var(--line)] pt-4 text-[11px] leading-5 text-muted">These are the same lesson note sections the study-hint mentor searches and cites. Reading it first makes the missions below easier to reason about.</p>
         </> : <p className="mt-4 text-sm leading-6 text-muted">No lesson note exists for this concept yet. The missions below still practise it.</p>}
         {concept.prerequisites.length > 0 && <div className="mt-5">
