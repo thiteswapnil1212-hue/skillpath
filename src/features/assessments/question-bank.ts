@@ -368,3 +368,24 @@ export function scoreAssessment(
     mastery: [...masteryByConcept.values()],
   };
 }
+
+/**
+ * Practice/mock-test questions: a shuffled draw from the chosen concepts
+ * only. Public shape — correct answers never leave this module here;
+ * scoring goes through scoreAssessment like the check-in.
+ */
+export function getPracticeQuestions(
+  conceptIds: readonly string[],
+  count: number,
+  random: () => number = Math.random,
+): AssessmentQuestion[] {
+  const wanted = new Set(conceptIds);
+  const pool = QUESTION_BANK.filter((question) => wanted.has(question.conceptId));
+  const shuffled = [...pool];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(random() * (index + 1));
+    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+  }
+  const limit = Math.max(0, Math.min(Math.floor(count) || 0, shuffled.length));
+  return shuffled.slice(0, limit).map(toPublicQuestion);
+}
