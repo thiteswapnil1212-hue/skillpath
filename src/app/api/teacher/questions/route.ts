@@ -10,6 +10,7 @@ import { saveDocument } from "@/features/teacher-portal/server-store";
 import { generateWithFallback } from "@/features/teacher-portal/generation-provider";
 import { generateOllamaJson } from "@/lib/ai/ollama";
 import { persistenceErrorDetails } from "@/lib/persistence";
+import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 
 const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
 const MODEL = "gemini-3.8-flash";
@@ -294,6 +295,11 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(payload, { status });
   };
   log("request_received", { contentType: request.headers.get("content-type"), contentLength: Number(request.headers.get("content-length") ?? 0) || null });
+  // Generation spends Gemini quota, so cap it before any upload parsing or
+  // model call. 10/minute/IP is far above a teacher's real pace.
+  // Per-instance in-memory limit (see src/lib/rate-limit.ts).
+  const limit = checkRateLimit(rateLimitKey(request, "teacher-generation"), 10, 60_000);
+  if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds);
   const apiKey = process.env.GEMINI_API_KEY;
 
   let ownerId: string;
