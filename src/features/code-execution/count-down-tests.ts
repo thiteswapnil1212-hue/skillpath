@@ -8,6 +8,9 @@ const CASE_IDS = ["start-3", "start-1", "start-5", "start-0", "start-10"] as con
 export interface HiddenTestCaseResult {
   caseId: string;
   passed: boolean;
+  /** Raw error "Type: message" when the case raised. Absent for
+   * wrong answers, which keep the expected-differs honesty. */
+  error?: string;
 }
 
 export interface CountDownTestResult {
@@ -42,8 +45,8 @@ for __case_id, __start, __expected in __skillpath_cases:
         else:
             __passed = __passed and __actual == __expected
         __skillpath_results.append({"caseId": __case_id, "passed": __passed})
-    except Exception:
-        __skillpath_results.append({"caseId": __case_id, "passed": False})
+    except Exception as __exc:
+        __skillpath_results.append({"caseId": __case_id, "passed": False, "error": (type(__exc).__name__ + ": " + str(__exc))[:300]})
 print("${RESULT_MARKER}" + json.dumps(__skillpath_results, separators=(",", ":")))
 `;
   }
@@ -63,8 +66,10 @@ const __skillpathResults = __skillpathCases.map(([caseId, start, expected]) => {
       ? actual.length === 10
       : JSON.stringify(actual) === JSON.stringify(expected));
     return { caseId, passed };
-  } catch {
-    return { caseId, passed: false };
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "Error";
+    const message = error instanceof Error ? error.message : String(error);
+    return { caseId, passed: false, error: (name + ": " + message).slice(0, 300) };
   }
 });
 console.log("${RESULT_MARKER}" + JSON.stringify(__skillpathResults));
@@ -103,9 +108,11 @@ export function parseCountDownTestOutput(output: string): CountDownTestResult | 
     ) {
       return null;
     }
+    const rawError = (item as Record<string, unknown>).error;
     cases.push({
       caseId: CASE_IDS[index],
       passed: (item as Record<string, boolean | string>).passed as boolean,
+      ...(typeof rawError === "string" && rawError.length > 0 ? { error: rawError.slice(0, 300) } : {}),
     });
   }
 
