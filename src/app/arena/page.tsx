@@ -8,6 +8,8 @@ import { CodeEditor } from "@/components/coding/code-editor";
 import { MissionPicker } from "@/components/coding/mission-picker";
 import { MentorPanel } from "@/components/learning/mentor-panel";
 import { ReviewDue } from "@/components/learning/review-due";
+import { BookmarkButton } from "@/components/learning/bookmark-button";
+import { AttemptHistory } from "@/components/coding/attempt-history";
 import { getStudentSession } from "@/lib/auth/student-session";
 import { ARENA_MISSION_DETAILS, LEARNING_MISSIONS } from "@/data/learning";
 
@@ -51,11 +53,12 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
           <p className="mt-2 text-sm leading-6 text-muted">{detail.challenge}</p>
           <div className="mt-4 rounded-xl border border-[var(--line)] border-l-2 border-l-brand bg-[var(--panel-raised)] p-4"><div className="text-[10px] font-bold uppercase tracking-[0.13em] text-muted">Example</div><pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words text-xs leading-5 text-ink">{detail.example}</pre></div>
           <Link href={`/learn/${mission.conceptId}`} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-brand hover:underline"><BookOpen size={13} /> Read the idea first</Link>
+          <div className="mt-3"><BookmarkButton kind="mission" id={mission.id} title={mission.title} href={`/arena?mission=${mission.id}`} /></div>
           <div className="mt-4 space-y-2 text-xs leading-5 text-muted">{detail.checks.map((check) => <p key={check} className="flex items-start gap-2"><CheckCheck size={14} className="mt-0.5 shrink-0 text-brand" /> {check}</p>)}<p className="flex items-start gap-2"><Clock3 size={14} className="mt-0.5 shrink-0 text-brand" /> Suggested time: {mission.estimatedMinutes} minutes.</p></div>
         </SectionCard>
         <MentorPanel conceptId={mission.conceptId} missionTitle={mission.title} />
       </aside>
-      <section aria-label="Code editor and results"><CodeEditor key={mission.id} learnerId={session?.id} missionId={mission.id} /></section>
+      <section aria-label="Code editor and results"><CodeEditor key={mission.id} learnerId={session?.id} missionId={mission.id} /><AttemptHistory missionId={mission.id} learnerId={session?.id} /></section>
     </div>
     <p className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-xs leading-5 text-muted"><strong className="text-ink">Python and JavaScript</strong> run visible code, hidden checks, and hostile-input timeout tests locally in your browser. <strong className="text-ink">TypeScript</strong> runs on the server for signed-in accounts.</p>
   </PageLayout>;
