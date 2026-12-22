@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { OnMount } from "@monaco-editor/react";
 import type { IDisposable } from "monaco-editor";
-import { Check, Play, Send, Settings2 } from "lucide-react";
+import { Check, Footprints, Play, Send, Settings2 } from "lucide-react";
 import type { ApiResponse } from "@/types/api";
 import { isCodeExecutionResult, type CodeExecutionRequest, type CodeExecutionResult, type ConceptMastery, type SessionEvent, type VivaEvaluation, type VivaQuestion } from "@/types/domain";
 import { ARENA_MISSION_DETAILS, conceptTitle } from "@/data/learning";
@@ -17,7 +17,11 @@ import { clearCodeDraft, countLocalVivaAttempt, DEFAULT_EDITOR_SETTINGS, getOrCr
 import { MagneticButton } from "@/components/ui/magnetic-button";
 import { AnimatedNumber } from "@/components/ui/text-animation";
 import { isStoredArenaSession, readStoredArenaSessions, SESSION_HISTORY_STORAGE_KEY, SESSION_STORAGE_KEY } from "@/features/integrity/session-storage";
-import { getStatus as getPyodideStatus, runPython } from "@/lib/pyodide/pyodide-client";
+import { getStatus as getPyodideStatus, runPython, tracePython } from "@/lib/pyodide/pyodide-client";
+import type { TraceResult } from "@/features/code-execution/trace";
+import { TracePanel } from "@/components/coding/trace-panel";
+import { CodeCheck } from "@/components/coding/code-check";
+import { recordReviewEvent } from "@/features/assessments/spaced-repetition";
 import { runJavaScript } from "@/lib/js/js-client";
 
 const Monaco = dynamic(() => import("@monaco-editor/react"), {
@@ -154,6 +158,8 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   const [timelineLoaded, setTimelineLoaded] = useState(false);
   const [timelineError, setTimelineError] = useState("");
   const [draftSaved, setDraftSaved] = useState(false);
+  const [trace, setTrace] = useState<TraceResult | null>(null);
+  const [traceError, setTraceError] = useState("");
   const [editorSettings, setEditorSettings] = useState<EditorSettings>(DEFAULT_EDITOR_SETTINGS);
   const pastePending = useRef(false);
   const localPythonMastery = useRef<ConceptMastery[]>([]);
@@ -365,8 +371,37 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   }
 
   function recordCompletionIfPassed(passed: number, total: number) {
-    if (!learnerId || total === 0 || passed / total < 0.6) return;
+    if (!learnerId || total === 0) return;
+    const passedThreshold = passed / total >= 0.6;
+    // Spaced repetition: a real pass schedules/advances concept reviews;
+    // failing a due review resets it to tomorrow. Local records only.
+    try { recordReviewEvent(learnerId, MISSION_CONCEPTS[activeMissionId] ?? ["loops"], passedThreshold); } catch { /* best-effort */ }
+    if (!passedThreshold) return;
     try { markMissionCompleted(learnerId, activeMissionId); } catch { /* best-effort */ }
+  }
+
+  async function requestTrace() {
+    if (language !== "python") return;
+    recordEvent("run", { trace: true });
+    setPending(true);
+    setTrace(null);
+    setTraceError("");
+    const firstRun = getPyodideStatus() !== "ready";
+    setPythonLoading(firstRun);
+    setMessage(firstRun ? "Loading Python runtime…" : "Tracing your Python step by step locally…");
+    try {
+      const result = await tracePython(sourceCode, activeMissionId);
+      if ("error" in result) {
+        setTraceError(result.error);
+        setMessage("Trace could not run. See the trace note below.");
+      } else {
+        setTrace(result.trace);
+        setMessage(`Traced ${result.trace.sampleCall} in ${result.trace.steps.length} steps, locally in your browser.`);
+      }
+    } finally {
+      setPythonLoading(false);
+      setPending(false);
+    }
   }
 
   async function requestExecution(action: "run" | "submit" | "hostile") {
@@ -566,6 +601,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
       const update = updateVivaMastery(current.mastery, evaluations, new Date(), alreadyCounted, MISSION_CONCEPTS[activeMissionId] ?? ["loops"]);
       writeLocalMasteryRecord(learnerId, { ...current, mastery: update.mastery });
       if (!alreadyCounted) countLocalVivaAttempt(learnerId, activeMissionId);
+      try { recordReviewEvent(learnerId, MISSION_CONCEPTS[activeMissionId] ?? ["loops"], true); } catch { /* best-effort */ }
       localPythonMastery.current = update.mastery;
       setVivaEvaluations(evaluations);
       setVivaUnderstandingScore(update.understandingScore);
@@ -593,7 +629,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     }}>
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
       <div className="flex flex-wrap items-center gap-3"><span className="flex items-center gap-1.5" aria-hidden="true"><i className="size-2 rounded-full bg-[#ff6b62]" /><i className="size-2 rounded-full bg-[#f4bd4f]" /><i className="size-2 rounded-full bg-[#55c86a]" /></span><span className="text-xs font-bold text-white/85">solution</span><span className="text-xs text-white/40">/</span><code className="rounded-md bg-white/5 px-2 py-1 font-mono text-[11px] font-semibold text-brand">{missionDetail.functionName[language]}</code><label htmlFor="language" className="sr-only">Editor language</label><select id="language" value={language} disabled={pending} onChange={(event) => changeLanguage(event.target.value as CodeExecutionRequest["language"])} className="rounded-lg border border-white/10 bg-[#18262e] px-2.5 py-2.5 text-xs font-semibold text-white/80 disabled:opacity-60"><option value="typescript">TypeScript</option><option value="javascript">JavaScript</option><option value="python">Python</option></select><label htmlFor="editor-font-size" className="sr-only">Editor font size</label><select id="editor-font-size" aria-label="Editor font size" value={editorSettings.fontSize} onChange={(event) => changeEditorSettings({ ...editorSettings, fontSize: Number(event.target.value) })} className="rounded-lg border border-white/10 bg-[#18262e] px-2 py-2.5 text-xs font-semibold text-white/80"><option value={12}>12px</option><option value={13}>13px</option><option value={14}>14px</option><option value={16}>16px</option></select><label htmlFor="editor-theme" className="sr-only">Editor theme</label><select id="editor-theme" aria-label="Editor theme" value={editorSettings.theme} onChange={(event) => changeEditorSettings({ ...editorSettings, theme: event.target.value as EditorSettings["theme"] })} className="rounded-lg border border-white/10 bg-[#18262e] px-2 py-2.5 text-xs font-semibold text-white/80"><option value="vs-dark">Dark</option><option value="vs">Light</option><option value="hc-black">High contrast</option></select><label htmlFor="editor-tab-size" className="sr-only">Editor tab size</label><select id="editor-tab-size" aria-label="Editor tab size" value={editorSettings.tabSize} onChange={(event) => changeEditorSettings({ ...editorSettings, tabSize: Number(event.target.value) })} className="rounded-lg border border-white/10 bg-[#18262e] px-2 py-2.5 text-xs font-semibold text-white/80"><option value={2}>Tab 2</option><option value={4}>Tab 4</option></select></div>
-      <div className="flex flex-wrap items-center gap-2"><span title="Provider status" className="inline-flex items-center gap-1.5 text-[11px] text-[#e8bd64]"><Settings2 size={13} /> {language === "typescript" ? "Server execution · signed-in accounts only" : "Runs locally in your browser"}</span><MagneticButton><button type="button" onClick={() => void requestExecution("run")} disabled={pending} className={`relative inline-flex items-center gap-1.5 overflow-hidden rounded-lg bg-brand px-3 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-60 ${pending ? "animate-pulse" : ""}`}>{pending && <span className="absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-white/35 animate-[shimmer_1.2s_infinite]" />}<Play size={13} fill="currentColor" /> {pending ? (pythonLoading ? "Loading Python runtime…" : "Running") : "Run"}</button></MagneticButton><button type="button" onClick={() => void requestExecution("submit")} disabled={pending} className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 px-3 py-2.5 text-xs font-bold text-brand hover:bg-brand/10 disabled:opacity-60"><Send size={13} /> Submit</button><button type="button" onClick={() => void requestExecution("hostile")} disabled={pending} className="inline-flex rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/65 hover:border-brand/50 hover:text-brand disabled:opacity-60">Try hostile input</button>{draftSaved && <button type="button" onClick={resetToStarter} disabled={pending} className="inline-flex rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/65 hover:border-brand/50 hover:text-brand disabled:opacity-60">Reset to starter</button>}</div>
+      <div className="flex flex-wrap items-center gap-2"><span title="Provider status" className="inline-flex items-center gap-1.5 text-[11px] text-[#e8bd64]"><Settings2 size={13} /> {language === "typescript" ? "Server execution · signed-in accounts only" : "Runs locally in your browser"}</span><MagneticButton><button type="button" onClick={() => void requestExecution("run")} disabled={pending} className={`relative inline-flex items-center gap-1.5 overflow-hidden rounded-lg bg-brand px-3 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-60 ${pending ? "animate-pulse" : ""}`}>{pending && <span className="absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-white/35 animate-[shimmer_1.2s_infinite]" />}<Play size={13} fill="currentColor" /> {pending ? (pythonLoading ? "Loading Python runtime…" : "Running") : "Run"}</button></MagneticButton><button type="button" onClick={() => void requestExecution("submit")} disabled={pending} className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 px-3 py-2.5 text-xs font-bold text-brand hover:bg-brand/10 disabled:opacity-60"><Send size={13} /> Submit</button>{language === "python" && <button type="button" onClick={() => void requestTrace()} disabled={pending} aria-label="Trace Python step by step" className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/75 hover:border-brand/50 hover:text-brand disabled:opacity-60"><Footprints size={13} /> Trace</button>}<button type="button" onClick={() => void requestExecution("hostile")} disabled={pending} className="inline-flex rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/65 hover:border-brand/50 hover:text-brand disabled:opacity-60">Try hostile input</button>{draftSaved && <button type="button" onClick={resetToStarter} disabled={pending} className="inline-flex rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/65 hover:border-brand/50 hover:text-brand disabled:opacity-60">Reset to starter</button>}</div>
     </div>
     <div className="h-[390px] bg-[#10161a]">
       <Monaco height="390px" theme={editorSettings.theme} language={language} value={sourceCode} onChange={(value) => changeSourceCode(value ?? "")} onMount={onEditorMount} options={{ minimap: { enabled: false }, readOnly: pending, fontSize: editorSettings.fontSize, tabSize: editorSettings.tabSize, scrollBeyondLastLine: false, padding: { top: 16 }, automaticLayout: true, wordWrap: "on", lineNumbersMinChars: 3 }} />
@@ -637,6 +673,9 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
           {vivaUnderstandingScore !== null && <p className="mt-2 text-xs font-semibold text-white/75">Understanding score: {Math.round(vivaUnderstandingScore * 100)}% · {vivaMasteryCounted ? `${conceptTitle((MISSION_CONCEPTS[activeMissionId] ?? ["loops"])[0])} mastery updated` : "mastery already counted for this mission, not updated again"}</p>}
         </section>}
         {vivaQuestions.length === 0 && vivaMessage && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{vivaMessage}</p>}
+        <CodeCheck source={sourceCode} language={language} functionName={missionDetail.functionName[language]} />
+        {traceError && <p role="alert" className="mt-3 text-xs leading-5 text-[#ffb3aa]">{traceError}</p>}
+        {trace && language === "python" && <TracePanel trace={trace} source={sourceCode} />}
         {execution?.output !== undefined && (execution.output.length > 0
           ? <pre aria-label="Program output" className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap rounded-lg bg-black/20 p-3 text-xs text-white/80">{execution.output}</pre>
           : <p className="mt-2 text-xs text-white/50">Provider returned no output.</p>)}
