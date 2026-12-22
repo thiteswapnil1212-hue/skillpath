@@ -45,7 +45,16 @@ export default async function ConceptPage({ params }: { params: Promise<{ concep
         {note ? <>
           <p className="mt-4 text-base font-semibold leading-7 text-ink">{note.excerpt}</p>
           <p className="mt-4 text-sm leading-7 text-muted">{note.body}</p>
-          <p className="mt-5 border-t border-[var(--line)] pt-4 text-[11px] leading-5 text-muted">This is the same lesson note the study-hint mentor searches. Reading it first makes the missions below easier to reason about.</p>
+          {([
+            ["When to use it", note.whenToUse],
+            ["Worked example", note.example],
+            ["Common mistakes", note.commonMistakes],
+            ["Edge cases", note.edgeCases],
+          ] as const).map(([heading, text]) => text ? <div key={heading} className="mt-5">
+            <h2 className="text-sm font-bold text-ink">{heading}</h2>
+            <p className="mt-1.5 text-sm leading-7 text-muted">{text}</p>
+          </div> : null)}
+          <p className="mt-5 border-t border-[var(--line)] pt-4 text-[11px] leading-5 text-muted">These are the same lesson note sections the study-hint mentor searches and cites. Reading it first makes the missions below easier to reason about.</p>
         </> : <p className="mt-4 text-sm leading-6 text-muted">No lesson note exists for this concept yet. The missions below still practise it.</p>}
         {concept.prerequisites.length > 0 && <div className="mt-5">
           <p className="text-[10px] font-bold uppercase tracking-[0.13em] text-muted">Builds on</p>
