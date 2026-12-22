@@ -7,6 +7,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { CodeEditor } from "@/components/coding/code-editor";
 import { MissionPicker } from "@/components/coding/mission-picker";
 import { MentorPanel } from "@/components/learning/mentor-panel";
+import { ReviewDue } from "@/components/learning/review-due";
 import { getStudentSession } from "@/lib/auth/student-session";
 import { ARENA_MISSION_DETAILS, LEARNING_MISSIONS } from "@/data/learning";
 
@@ -28,6 +29,7 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
   return <PageLayout>
     <Link href="/student" className="mb-6 inline-flex items-center gap-1.5 text-xs font-bold text-muted hover:text-brand"><ArrowLeft size={14} /> Student workspace</Link>
     <PageIntro eyebrow="Coding arena" title={mission.title} description={mission.description} />
+    <ReviewDue learnerId={session?.id} />
     <div className="mb-6">
       <p className="glass-card mb-3 inline-flex flex-wrap items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-semibold text-muted">Mission of the day: {missionOfTheDay.id === mission.id ? <span className="text-brand">{missionOfTheDay.title} — you are on it</span> : <Link href={`/arena?mission=${missionOfTheDay.id}`} className="font-bold text-brand hover:underline">{missionOfTheDay.title}</Link>} <span className="text-white/30">(same pick for everyone today)</span></p>
       <div className="mb-3 flex items-baseline justify-between gap-3">
