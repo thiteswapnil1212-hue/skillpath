@@ -6,6 +6,7 @@ import {
   isArenaMissionId,
   MISSION_HIDDEN_TEST_RESULT_MARKER,
   parseMissionTestOutput,
+  redactHiddenValues,
   runMissionHiddenTests,
 } from "@/features/code-execution/mission-tests";
 import type { CodeExecutionRequest, CodeExecutionResult } from "@/types/domain";
@@ -621,5 +622,30 @@ describe("mission test registry", () => {
     expect(isArenaMissionId("no-such-mission")).toBe(false);
     expect(isArenaMissionId(42)).toBe(false);
     expect(isArenaMissionId(undefined)).toBe(false);
+  });
+});
+
+describe("hidden-test error surfacing", () => {
+  it("harness captures the raw error per case in every language", () => {
+    expect(buildMissionHarness("array-sum", "python")).toContain('"error"');
+    expect(buildMissionHarness("array-sum", "javascript")).toContain("error:");
+    expect(buildMissionHarness("array-sum", "typescript")).toContain("error:");
+  });
+
+  it("parser keeps the error, redacts hidden values, and leaves wrong answers error-free", () => {
+    const cases = [
+      { caseId: "greet-asha", passed: false, error: "NameError: name 'totl' is not defined" },
+      { caseId: "greet-ravi", passed: false },
+      { caseId: "greet-empty", passed: false, error: 'ValueError: bad input "Ravi" expected "Hello, Ravi!"' },
+      { caseId: "greet-meera", passed: true },
+      { caseId: "greet-kabir", passed: true },
+    ];
+    const result = parseMissionTestOutput(`${marker}${JSON.stringify(cases)}`, "function-helper");
+    expect(result?.cases[0].error).toContain("NameError");
+    expect(result?.cases[1].error).toBeUndefined();
+    // The empty-name case must not leak another case's values verbatim
+    // when they match its own hidden args/expected forms.
+    const greetEmpty = getMissionHiddenTests("function-helper")!.cases[2];
+    expect(redactHiddenValues('ValueError: got "" want "Hello, friend!"', greetEmpty)).not.toContain("Hello, friend!");
   });
 });
