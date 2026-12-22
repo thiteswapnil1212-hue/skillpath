@@ -23,6 +23,21 @@ export const MISSION_CONCEPTS: Record<string, readonly string[]> = {
   "array-basics": ["arrays"],
   "function-helper": ["functions"],
   "array-walk": ["array-iteration"],
+  "swap-pair": ["variables"],
+  "celsius-to-fahrenheit": ["variables"],
+  "rectangle-area": ["variables"],
+  "grade-band": ["conditionals"],
+  "leap-year": ["conditionals"],
+  "sum-to-n": ["loops"],
+  "count-digits": ["loops"],
+  "count-occurrences": ["arrays"],
+  "average-value": ["arrays"],
+  "unique-values": ["arrays"],
+  "is-even": ["functions"],
+  "max-of-three": ["functions"],
+  "repeat-string": ["functions"],
+  "filter-positive": ["array-iteration"],
+  "running-total": ["array-iteration"],
 };
 
 export function updateMissionMasteryFromSubmission(
