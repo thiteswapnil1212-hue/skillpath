@@ -96,6 +96,81 @@ export const MISSION_HINTS: Record<string, MissionHintLadder> = {
     approach: "Make a copy of the list first so the caller's list stays unchanged, then sort the copy with a numeric comparison (smaller minus larger) rather than the default text ordering — that is what puts 2 before 10. Return the sorted copy.",
     workedExample: "Sorting [30, 4, 100] by spelling would give [100, 30, 4], because \"1\" comes before \"3\" and \"4\" as text. Sorting by numeric value gives [4, 30, 100], which is the order the mission wants.",
   },
+  "swap-pair": {
+    nudge: "Think variables: if you overwrite a first, its old value is gone \u2014 park it somewhere safe.",
+    approach: "Save a in a temporary variable, copy b into a, then copy the saved value into b. Return the pair as a list in the new order.",
+    workedExample: "Swapping two cups with a third empty cup: pour cup A into the spare, pour cup B into A, then pour the spare into B \u2014 nothing is lost.",
+  },
+  "celsius-to-fahrenheit": {
+    nudge: "Think formula steps: one variable holds the temperature while you transform it step by step.",
+    approach: "Start from the Celsius value, multiply it by 9, divide the result by 5, then add 32. Each step updates the same variable before you return it.",
+    workedExample: "Converting 10 by hand: 10 \u00d7 9 = 90, 90 \u00f7 5 = 18, 18 + 32 = 50 \u2014 so the answer is 50.",
+  },
+  "rectangle-area": {
+    nudge: "Think variables plus a guard: check the sizes make sense before you multiply.",
+    approach: "If width and height are both greater than 0, multiply them and return the product. Otherwise return 0 \u2014 the starter already holds 0 for that case.",
+    workedExample: "A notebook cover 6 by 8: both sides positive, so the area is 6 \u00d7 8 = 48. A side of -1 is impossible, so that case returns 0.",
+  },
+  "grade-band": {
+    nudge: "Think conditionals with bands: test from the top band down so each check only needs its lower edge.",
+    approach: "If marks is 90 or more, the grade is A. Otherwise if 75 or more, B; then 60 for C, then 40 for D. Anything left is F, which the starter already holds.",
+    workedExample: "Same shape with water levels: 90+ is \"full\", 60+ is \"half\", below that \"low\" \u2014 a level of exactly 90 counts as full, just like 90 marks is an A.",
+  },
+  "leap-year": {
+    nudge: "Think combined conditions: there is one always-yes case, one always-no case, and the normal divisible-by-4 case.",
+    approach: "Return true when the year is divisible by 400, or when it is divisible by 4 and not divisible by 100. The remainder operator tells you divisibility: year % 4 === 0 means divisible by 4.",
+    workedExample: "Checking 2400 by hand: 2400 \u00f7 400 is exact, so it is a leap year. Checking 2200: divisible by 100 but not 400, so it is not \u2014 even though 2200 \u00f7 4 is exact.",
+  },
+  "sum-to-n": {
+    nudge: "Think accumulator with a counter: the loop variable itself is the value you add each round.",
+    approach: "Start total at 0. Count from 1 up to n, adding the counter into total each round. When n is below 1 the loop never runs, so total stays 0.",
+    workedExample: "Adding up to 3 by hand: total 0, add 1 \u2192 1, add 2 \u2192 3, add 3 \u2192 6.",
+  },
+  "count-digits": {
+    nudge: "Think loops with shrinking value: each division by 10 removes exactly one digit.",
+    approach: "Work with the absolute value. While it is greater than 0, divide it by 10 (dropping the fraction) and add 1 to the count. If the number was 0, the loop never runs, so handle that as 1 digit.",
+    workedExample: "Counting digits of 45 by hand: 45 \u2192 divide \u2192 4 (count 1), 4 \u2192 divide \u2192 0 (count 2), stop \u2014 2 digits.",
+  },
+  "count-occurrences": {
+    nudge: "Think arrays with a counter: only exact matches earn a point.",
+    approach: "Start count at 0, walk the list, and add 1 whenever a value equals target. Return the count \u2014 it stays 0 when nothing matches.",
+    workedExample: "Counting red pens in [red, blue, red]: first matches (1), second does not, third matches (2) \u2014 the count is 2.",
+  },
+  "average-value": {
+    nudge: "Think two steps: first the total, then share it by the count.",
+    approach: "Add every value into total. If the list is empty, return 0. Otherwise return total divided by the length of the list.",
+    workedExample: "Averaging [4, 8] by hand: total is 12, there are 2 values, 12 \u00f7 2 = 6.",
+  },
+  "unique-values": {
+    nudge: "Think building a list with a membership check: have I already kept this value?",
+    approach: "Walk the list. For each value, check whether result already contains it; if not, append it. Duplicates are skipped, so first-appearance order is preserved.",
+    workedExample: "Tidying [8, 8, 6] by hand: 8 is new, keep it; the next 8 is already kept, skip; 6 is new, keep \u2014 the result is [8, 6].",
+  },
+  "is-even": {
+    nudge: "Think functions returning a decision: the remainder after dividing by 2 tells you everything.",
+    approach: "Compute n % 2. When the remainder is 0 the number is even, so return true; otherwise return false.",
+    workedExample: "Checking 10 by hand: 10 % 2 is 0, so 10 is even. Checking 9: 9 % 2 is 1, so 9 is odd.",
+  },
+  "max-of-three": {
+    nudge: "Think champion and challengers: keep the biggest so far and let each next value try to beat it.",
+    approach: "Start with biggest = a. If b is bigger, biggest becomes b. Then if c is bigger than the current biggest, biggest becomes c. Return biggest.",
+    workedExample: "Biggest of 4, 6, 5 by hand: champion 4, challenger 6 wins, challenger 5 loses to 6 \u2014 the answer is 6.",
+  },
+  "repeat-string": {
+    nudge: "Think functions plus a loop: one copy per round, building the result string.",
+    approach: "Start with an empty string. Loop times times, each round adding text onto the end of result. When times is 0 or negative the loop never runs and the empty string is returned.",
+    workedExample: "Repeating \"ha\" twice by hand: result starts empty, add \"ha\" \u2192 \"ha\", add \"ha\" again \u2192 \"haha\".",
+  },
+  "filter-positive": {
+    nudge: "Think array iteration with a filter: visit everything, keep only what passes the test.",
+    approach: "Walk the list and append a value to result only when it is greater than 0. Zero and negatives are skipped, and the kept values stay in order.",
+    workedExample: "Filtering [2, -3, 6] by hand: 2 passes, -3 fails, 6 passes \u2014 the result is [2, 6].",
+  },
+  "running-total": {
+    nudge: "Think accumulator plus recording: after each addition, snapshot the total into the result.",
+    approach: "Start total at 0. For each value, add it to total, then append the new total to result. The result grows by one entry per input value.",
+    workedExample: "Running total of [4, 1, 5] by hand: total 4, record 4; total 5, record 5; total 10, record 10 \u2014 the result is [4, 5, 10].",
+  },
 };
 
 export type HintLevel = 1 | 2 | 3;
