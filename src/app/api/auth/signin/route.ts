@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { parseAppRole } from "@/lib/auth/session";
+import { resolveAppRole } from "@/lib/auth/session";
+import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 import { getCurrentLearnerId, migrateAnonymousMastery, setLearnerIdCookie } from "@/features/assessments/mastery-store";
 import { apiFailure, apiSuccess } from "@/types/api";
 
@@ -10,6 +11,12 @@ const credentialsSchema = z.object({
 }).strict();
 
 export async function POST(request: Request): Promise<Response> {
+  // Credential-stuffing guardrail: generous for a human retrying a password,
+  // tight enough to slow automated guessing. Per-instance in-memory limit
+  // (see src/lib/rate-limit.ts) — a guardrail, not account lockout.
+  const limit = checkRateLimit(rateLimitKey(request, "auth-signin"), 10, 60_000);
+  if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds);
+
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return Response.json(apiFailure(
@@ -47,7 +54,7 @@ export async function POST(request: Request): Promise<Response> {
 
   return Response.json(apiSuccess({
     mode: "authenticated" as const,
-    role: parseAppRole(data.user.user_metadata?.role),
+    role: resolveAppRole(data.user),
     email: data.user.email ?? parsed.data.email,
   }));
 }
