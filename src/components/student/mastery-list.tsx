@@ -59,7 +59,7 @@ export function MasteryList({ learnerId, demoMode = false }: { learnerId: string
         {completedMissions.length > 0 && <p className="mt-2 text-xs leading-5 text-muted">Completed missions: {completedMissions.map((mission) => mission.title).join(", ")}.</p>}
       </div>}
       {loadError && <p role="alert" className="mt-4 text-xs text-[#ffb3aa]">{loadError}</p>}
-      {mastery.length === 0 ? <div className="mt-5 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--panel-raised)] p-5 text-sm leading-6 text-muted">No mastery data has been recorded yet. Complete the assessment to start tracking concepts.</div> : <div className="mt-5 space-y-4">
+      {mastery.length === 0 ? <div className="mt-5 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--panel-raised)] p-5 text-sm leading-6 text-muted">No mastery data has been recorded yet. <Link href="/assessment" className="font-bold text-brand underline underline-offset-4 hover:text-brand-dark">Take the 12-question check-in</Link> to measure your six concepts, then <Link href="/arena" className="font-bold text-brand underline underline-offset-4 hover:text-brand-dark">try your first mission</Link>.</div> : <div className="mt-5 space-y-4">
         {CONCEPT_GRAPH.map((concept) => {
           const saved = byId.get(concept.id);
           const percent = saved ? Math.round(saved.probability * 100) : null;
