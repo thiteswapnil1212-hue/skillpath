@@ -101,7 +101,7 @@ export function ClassManager() {
       </form>
       {message && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{message}</p>}
       {error && <p role="alert" className="mt-3 text-xs leading-5 text-[#ffb3aa]">{error}</p>}
-      {!loaded ? <p role="status" className="mt-4 text-sm text-muted">Loading classes…</p> : classes.length === 0 ? (
+      {!loaded ? <p role="status" className="mt-4 text-sm text-muted">Loading classes…</p> : error ? null : classes.length === 0 ? (
         <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No classes yet. Create your first class above — students join with its invite code.</p>
       ) : (
         <div className="mt-4 divide-y divide-[var(--line)] border-t border-[var(--line)]">
