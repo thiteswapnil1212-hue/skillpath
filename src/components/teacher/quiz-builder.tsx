@@ -5,6 +5,7 @@ import { Eye, ListChecks, RefreshCw } from "lucide-react";
 import { SectionCard } from "@/components/ui/section-card";
 import { CONCEPT_TITLES, conceptTitle } from "@/data/learning";
 import type { ApiResponse } from "@/types/api";
+import { upsertLocalQuiz } from "@/features/teacher-portal/published-quiz-local";
 
 const CONCEPT_IDS = Object.keys(CONCEPT_TITLES);
 const DIFFICULTIES = [
@@ -92,10 +93,27 @@ export function QuizBuilder() {
           ...(dueDate ? { dueAt: new Date(`${dueDate}T23:59:59`).toISOString() } : {}),
         }),
       });
-      const payload = await response.json() as ApiResponse<{ title: string; status: string; questionCount: number }>;
+      const payload = await response.json() as ApiResponse<{ id: string; title: string; status: string; questionCount: number; storage: "database" | "demo"; subject: string; topic: string; dueAt: string | null; questionIds: string[] }>;
       if (!response.ok || !payload.ok) throw new Error(payload.ok ? "Quiz could not be saved." : payload.error.message);
+      if (payload.data.storage === "demo") {
+        // No database yet: keep a public-fields-only record on this browser
+        // so the quiz shows in Published assignments. No answer keys here.
+        upsertLocalQuiz({
+          id: payload.data.id,
+          title: payload.data.title,
+          subject: payload.data.subject,
+          topic: payload.data.topic,
+          questionCount: payload.data.questionCount,
+          questionIds: payload.data.questionIds,
+          status,
+          dueAt: payload.data.dueAt,
+          createdAt: new Date().toISOString(),
+        });
+      }
       setMessage(status === "published"
-        ? `"${payload.data.title}" published with ${payload.data.questionCount} questions. Students see the questions only — answer keys stay on the server.`
+        ? payload.data.storage === "demo"
+          ? `"${payload.data.title}" published with ${payload.data.questionCount} questions and saved on this browser (demo mode — connect the database to share it with students permanently). Answer keys stay on the server.`
+          : `"${payload.data.title}" published with ${payload.data.questionCount} questions. Students see the questions only — answer keys stay on the server.`
         : `"${payload.data.title}" saved as a draft with ${payload.data.questionCount} questions. Find it in the assignment studio drafts.`);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Quiz could not be saved.");
