@@ -28,6 +28,15 @@ interface DemoState {
 const EMPTY_STATE: DemoState = { documents: [], assignments: [], attempts: [] };
 const statePath = path.join(process.cwd(), ".data", "teacher-portal", "state.json");
 
+// Demo state lives in memory first: on serverless hosts (Vercel) the
+// filesystem is read-only, so the .data file is only a best-effort local
+// mirror. Publishing must never fail with EROFS in demo mode.
+const memoryStore = globalThis as typeof globalThis & { __skillpathDemoState?: DemoState };
+function memoryState(): DemoState {
+  memoryStore.__skillpathDemoState ??= { documents: [], assignments: [], attempts: [] };
+  return memoryStore.__skillpathDemoState;
+}
+
 async function readDemoState(): Promise<DemoState> {
   assertLocalPersistenceAllowed("Teacher and student records", true);
   try {
@@ -43,17 +52,23 @@ async function readDemoState(): Promise<DemoState> {
       })) : [],
       attempts: Array.isArray(state.attempts) ? state.attempts : [],
     };
-  } catch (error) {
-    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return { ...EMPTY_STATE };
-    throw error;
+  } catch {
+    // Missing file or read-only filesystem: serve the in-memory demo state.
+    const memory = memoryState();
+    return { documents: [...memory.documents], assignments: [...memory.assignments], attempts: [...memory.attempts] };
   }
 }
 
 async function writeDemoState(state: DemoState): Promise<void> {
-  await mkdir(path.dirname(statePath), { recursive: true });
-  const temporaryPath = `${statePath}.${randomUUID()}.tmp`;
-  await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-  await rename(temporaryPath, statePath);
+  memoryStore.__skillpathDemoState = state;
+  try {
+    await mkdir(path.dirname(statePath), { recursive: true });
+    const temporaryPath = `${statePath}.${randomUUID()}.tmp`;
+    await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
+    await rename(temporaryPath, statePath);
+  } catch {
+    // Read-only filesystem (serverless): in-memory state above is the store.
+  }
 }
 
 async function supabaseFor(ownerId?: string) {
@@ -119,13 +134,13 @@ function parseVisualExplanation(value: unknown): TeacherQuizSet["visualExplanati
   return parsed.success ? parsed.data : null;
 }
 
-export async function saveAssignment(assignment: TeacherQuizSet): Promise<void> {
+export async function saveAssignment(assignment: TeacherQuizSet): Promise<"database" | "demo"> {
   const supabase = await supabaseFor(assignment.ownerId);
   if (!supabase) {
     const state = await readDemoState();
     state.assignments = [assignment, ...state.assignments.filter((item) => item.id !== assignment.id)];
     await writeDemoState(state);
-    return;
+    return "demo";
   }
   const { error } = await supabase.from("quiz_sets").upsert({
     id: assignment.id,
@@ -178,6 +193,7 @@ export async function saveAssignment(assignment: TeacherQuizSet): Promise<void> 
   } catch (targetingError) {
     console.error("Assignment class targeting could not be saved.", targetingError);
   }
+  return "database";
 }
 
 export async function listTeacherAssignments(ownerId: string): Promise<TeacherQuizSet[]> {
