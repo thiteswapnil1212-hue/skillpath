@@ -18,8 +18,17 @@ export function isPersistenceConfigurationError(error: unknown): error is Persis
   return error instanceof PersistenceConfigurationError;
 }
 
+const FILESYSTEM_ERROR_CODES = new Set(["EROFS", "ENOENT", "EACCES", "EPERM", "ENOSPC", "EISDIR", "ENOTDIR"]);
+
+export function isFilesystemError(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "code" in error && FILESYSTEM_ERROR_CODES.has(String((error as { code: unknown }).code)));
+}
+
 export function persistenceErrorDetails(error: unknown, fallbackCode: string, fallbackMessage: string): { code: string; message: string; status: 500 | 503 } {
-  return isPersistenceConfigurationError(error)
-    ? { code: error.code, message: error.message, status: 503 }
-    : { code: fallbackCode, message: fallbackMessage, status: 500 };
+  if (isPersistenceConfigurationError(error)) return { code: error.code, message: error.message, status: 503 };
+  // Raw filesystem errors (e.g. EROFS on serverless) must never reach users.
+  if (isFilesystemError(error)) {
+    return { code: "STORAGE_UNAVAILABLE", message: "Saving is not available right now because no database is connected yet. Connect the database to save permanently.", status: 503 };
+  }
+  return { code: fallbackCode, message: fallbackMessage, status: 500 };
 }
