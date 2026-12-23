@@ -8,6 +8,7 @@ import { StudentSessionActions } from "@/components/student/student-session-acti
 import { getStudentSession } from "@/lib/auth/student-session";
 import { MasteryGraph } from "@/components/student/mastery-graph";
 import { ExportProgress } from "@/components/student/export-progress";
+import { ClassAnnouncements } from "@/components/student/class-announcements";
 
 export const metadata: Metadata = { title: "Student workspace" };
 
@@ -22,6 +23,7 @@ export default async function StudentPage() {
         <StudentSessionActions email={session.email} demoMode={session.mode === "demo"} />
       </PageIntro>
       <div className="space-y-5">
+        <ClassAnnouncements />
         <PublishedAssignments />
         <MasteryList learnerId={session.id} demoMode={session.mode === "demo"} />
         <MasteryGraph learnerId={session.id} />
