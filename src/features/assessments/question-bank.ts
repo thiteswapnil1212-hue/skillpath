@@ -389,3 +389,89 @@ export function getPracticeQuestions(
   const limit = Math.max(0, Math.min(Math.floor(count) || 0, shuffled.length));
   return shuffled.slice(0, limit).map(toPublicQuestion);
 }
+
+export type BankDifficulty = "starter" | "developing" | "stretch";
+
+/**
+ * Teacher quiz builder draw: chosen concepts and difficulties only.
+ * Public shape — answer keys never leave this module here; the teacher
+ * preview route returns exactly this shape.
+ */
+export function getBankQuizQuestions(
+  conceptIds: readonly string[],
+  difficulties: readonly BankDifficulty[],
+  count: number,
+  random: () => number = Math.random,
+): AssessmentQuestion[] {
+  const concepts = new Set(conceptIds);
+  const levels = new Set(difficulties);
+  const pool = QUESTION_BANK.filter(
+    (question) => concepts.has(question.conceptId) && (!question.difficulty || levels.has(question.difficulty)),
+  );
+  const shuffled = [...pool];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(random() * (index + 1));
+    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+  }
+  const limit = Math.max(0, Math.min(Math.floor(count) || 0, shuffled.length));
+  return shuffled.slice(0, limit).map(toPublicQuestion);
+}
+
+export interface BankQuizAssignmentQuestion {
+  id: string;
+  type: "mcq";
+  prompt: string;
+  options: string[];
+  correctAnswer: string;
+  explanation: string;
+  subject: string;
+  topic: string;
+  conceptId: string;
+  difficulty: "foundation" | "intermediate" | "advanced";
+  source: { documentId: string; documentName: string; page: null; excerpt: string };
+  generationStatus: "grounded";
+  reviewStatus: "reviewed";
+}
+
+const BANK_DIFFICULTY_MAP: Record<BankDifficulty, BankQuizAssignmentQuestion["difficulty"]> = {
+  starter: "foundation",
+  developing: "intermediate",
+  stretch: "advanced",
+};
+
+/**
+ * Server-only: turn chosen bank question ids into assignment questions with
+ * answer keys, so a teacher can publish a bank quiz without keys ever
+ * being sent to a browser. Unknown ids are dropped; callers must check
+ * the returned count matches what they asked for.
+ */
+export function buildBankQuizAssignmentQuestions(
+  questionIds: readonly string[],
+  subject: string,
+  topic: string,
+): BankQuizAssignmentQuestion[] {
+  const wanted = new Set(questionIds);
+  return QUESTION_BANK.filter((question) => wanted.has(question.id)).map((question) => {
+    const correct = question.choices.find((choice) => choice.id === question.correctChoiceId);
+    return {
+      id: `bank-${question.id}`,
+      type: "mcq" as const,
+      prompt: question.prompt,
+      options: question.choices.map((choice) => choice.text),
+      correctAnswer: correct?.text ?? question.choices[0].text,
+      explanation: question.explanation,
+      subject,
+      topic,
+      conceptId: question.conceptId,
+      difficulty: BANK_DIFFICULTY_MAP[question.difficulty ?? "developing"],
+      source: {
+        documentId: "skillpath-question-bank",
+        documentName: "SkillPath question bank",
+        page: null,
+        excerpt: "Original SkillPath practice question from the built-in bank.",
+      },
+      generationStatus: "grounded" as const,
+      reviewStatus: "reviewed" as const,
+    };
+  });
+}
