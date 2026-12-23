@@ -13,6 +13,7 @@ import {
 import type { ApiResponse } from "@/types/api";
 import type { GeneratedQuestion, TeacherQuizSet, VisualExplanation } from "@/features/teacher-portal/contracts";
 import { draftQuestionsFromNotes } from "@/features/teacher-portal/local-question-drafts";
+import { assignmentDueStatus } from "@/features/teacher-analytics/insights";
 
 const difficultyOptions: QuestionDifficulty[] = ["foundation", "intermediate", "advanced"];
 const textDocumentPattern = /\.(txt|md|markdown|csv|js|jsx|ts|tsx|py|java|c|cc|cpp|cs|go|rs|rb|php|html|css|json|sql)$/i;
@@ -31,6 +32,8 @@ export function AssignmentStudio() {
   const [visualExplanation, setVisualExplanation] = useState<VisualExplanation | null>(null);
   const [classes, setClasses] = useState<Array<{ id: string; name: string; inviteCode: string }>>([]);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
+  const [dueDate, setDueDate] = useState("");
+  const [submissionCounts, setSubmissionCounts] = useState<Record<string, { submissions: number; learners: number }>>({});
   const [message, setMessage] = useState("");
   const [messageError, setMessageError] = useState(false);
 
@@ -68,7 +71,7 @@ export function AssignmentStudio() {
         const response = await fetch("/api/teacher/assignments", { cache: "no-store" });
         const payload = await response.json() as ApiResponse<TeacherQuizSet[]>;
         if (!response.ok || !payload.ok) throw new Error("server unavailable");
-        setAssignments(payload.data.map((assignment) => ({ id: assignment.id, topicId: assignment.topicId, title: assignment.title, subject: assignment.subject, topic: assignment.topic, content: assignment.instructions, questions: assignment.questions.map(toDraft), status: assignment.status === "published" ? "published" : "draft", learningStage: assignment.learningStage, createdAt: assignment.createdAt, publishedAt: assignment.publishedAt, visualExplanation: assignment.visualExplanation, classIds: assignment.classIds ?? [] })));
+        setAssignments(payload.data.map((assignment) => ({ id: assignment.id, topicId: assignment.topicId, title: assignment.title, subject: assignment.subject, topic: assignment.topic, content: assignment.instructions, questions: assignment.questions.map(toDraft), status: assignment.status === "published" ? "published" : assignment.status === "archived" ? "archived" : "draft", learningStage: assignment.learningStage, createdAt: assignment.createdAt, publishedAt: assignment.publishedAt, dueAt: assignment.dueAt, visualExplanation: assignment.visualExplanation, classIds: assignment.classIds ?? [] })));
       } catch {
         setAssignments([]);
         showMessage("Saved assignments are unavailable right now. You can still prepare a draft and try again.", true);
@@ -84,6 +87,27 @@ export function AssignmentStudio() {
       }
     };
     void loadClasses();
+    const loadSubmissions = async () => {
+      try {
+        const response = await fetch("/api/teacher/analytics", { cache: "no-store" });
+        const payload = await response.json() as ApiResponse<{ students: Array<{ student: { id: string }; attempts: Array<{ assignmentId?: string }> }> }>;
+        if (!response.ok || !payload.ok) return;
+        const counts: Record<string, { submissions: number; learners: Set<string> }> = {};
+        for (const item of payload.data.students) {
+          for (const attempt of item.attempts) {
+            if (!attempt.assignmentId) continue;
+            const entry = counts[attempt.assignmentId] ?? { submissions: 0, learners: new Set<string>() };
+            entry.submissions += 1;
+            entry.learners.add(item.student.id);
+            counts[attempt.assignmentId] = entry;
+          }
+        }
+        setSubmissionCounts(Object.fromEntries(Object.entries(counts).map(([id, entry]) => [id, { submissions: entry.submissions, learners: entry.learners.size }])));
+      } catch {
+        // Submission counts are a nicety; the studio works without them.
+      }
+    };
+    void loadSubmissions();
     const initialRefresh = window.setTimeout(() => void refresh(), 0);
     window.addEventListener("storage", refresh);
     return () => {
@@ -253,6 +277,7 @@ export function AssignmentStudio() {
       status,
       learningStage,
       classIds: selectedClassIds,
+      ...(dueDate ? { dueAt: new Date(`${dueDate}T23:59:59`).toISOString() } : {}),
       createdAt: existing?.createdAt ?? new Date().toISOString(),
       ...(selectedFiles.length > 0 ? { sourceFiles: selectedFiles.map((file) => file.webkitRelativePath || file.name) } : {}),
       ...(status === "published" ? { publishedAt: new Date().toISOString() } : {}),
@@ -266,7 +291,7 @@ export function AssignmentStudio() {
       generationStatus: question.generationStatus ?? "needs-review", reviewStatus: question.reviewStatus ?? "draft",
     }));
     try {
-      const response = await fetch("/api/teacher/assignments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: assignment.id, topicId: assignment.topicId, title: assignment.title, subject: assignment.subject, topic: assignment.topic, instructions: assignment.content, learningStage, status, classIds: assignment.classIds ?? [], visualExplanation: visualGuide, questions: payloadQuestions }) });
+      const response = await fetch("/api/teacher/assignments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: assignment.id, topicId: assignment.topicId, title: assignment.title, subject: assignment.subject, topic: assignment.topic, instructions: assignment.content, learningStage, status, classIds: assignment.classIds ?? [], ...(assignment.dueAt ? { dueAt: assignment.dueAt } : {}), visualExplanation: visualGuide, questions: payloadQuestions }) });
       const payload = await response.json() as ApiResponse<TeacherQuizSet>;
       if (!response.ok || !payload.ok) throw new Error(payload.ok ? "Assignment could not be saved." : payload.error.message);
       setAssignmentId(payload.data.id);
@@ -295,6 +320,7 @@ export function AssignmentStudio() {
           learningStage: assignment.learningStage ?? "diagnostic",
           status: "draft",
           classIds: assignment.classIds ?? [],
+          ...(assignment.dueAt ? { dueAt: assignment.dueAt } : {}),
           visualExplanation: assignment.visualExplanation ?? null,
           questions: assignment.questions.map((question) => ({
             id: question.id,
@@ -322,6 +348,72 @@ export function AssignmentStudio() {
     }
   }
 
+  async function postAssignmentCopy(assignment: TeacherAssignment, status: "draft" | "archived", titleOverride?: string, keepId = false): Promise<boolean> {
+    try {
+      const response = await fetch("/api/teacher/assignments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(status === "archived" || keepId ? { id: assignment.id } : {}),
+          topicId: assignment.topicId,
+          title: titleOverride ?? assignment.title,
+          subject: assignment.subject,
+          topic: assignment.topic,
+          instructions: assignment.content,
+          learningStage: assignment.learningStage ?? "diagnostic",
+          status,
+          classIds: assignment.classIds ?? [],
+          ...(assignment.dueAt ? { dueAt: assignment.dueAt } : {}),
+          visualExplanation: assignment.visualExplanation ?? null,
+          questions: assignment.questions.map((question) => ({
+            id: question.id,
+            type: question.options && question.options.length > 1 ? "mcq" : "short-answer",
+            prompt: question.prompt,
+            ...(question.options && question.options.length > 1 ? { options: question.options } : {}),
+            correctAnswer: question.answer,
+            explanation: question.explanation ?? "Review the supporting source excerpt before using this answer.",
+            subject: assignment.subject,
+            topic: assignment.topic,
+            conceptId: question.conceptId ?? null,
+            difficulty: question.difficulty,
+            source: { documentId: question.sourceDocumentId ?? "manual-content", documentName: "Teacher notes", page: question.sourcePage ?? null, excerpt: question.source },
+            generationStatus: question.generationStatus ?? "needs-review",
+            reviewStatus: question.reviewStatus === "published" ? "reviewed" : question.reviewStatus ?? "draft",
+          })),
+        }),
+      });
+      const payload = await response.json() as ApiResponse<TeacherQuizSet>;
+      if (!response.ok || !payload.ok) throw new Error(payload.ok ? "The assignment could not be saved." : payload.error.message);
+      if (status === "archived" || keepId) {
+        setAssignments((current) => current.map((item) => item.id === assignment.id ? { ...item, status } : item));
+      } else {
+        setAssignments((current) => [{ ...assignment, id: payload.data.id, title: titleOverride ?? assignment.title, status: "draft" }, ...current]);
+      }
+      return true;
+    } catch (error) {
+      showMessage(error instanceof Error ? error.message : "The assignment could not be saved.", true);
+      return false;
+    }
+  }
+
+  async function duplicateAssignment(assignment: TeacherAssignment) {
+    if (await postAssignmentCopy(assignment, "draft", `${assignment.title} (copy)`)) {
+      showMessage(`"${assignment.title}" duplicated as a draft. Edit the copy before publishing.`);
+    }
+  }
+
+  async function archiveAssignment(assignment: TeacherAssignment) {
+    if (await postAssignmentCopy(assignment, "archived")) {
+      showMessage(`"${assignment.title}" archived. Students can no longer see it; restore it from the archived list.`);
+    }
+  }
+
+  async function restoreAssignment(assignment: TeacherAssignment) {
+    if (await postAssignmentCopy(assignment, "draft", undefined, true)) {
+      showMessage(`"${assignment.title}" restored to drafts.`);
+    }
+  }
+
   function editDraft(assignment: TeacherAssignment) {
     setAssignmentId(assignment.id);
     setTopicId(assignment.topicId);
@@ -333,6 +425,7 @@ export function AssignmentStudio() {
     setQuestions(assignment.questions);
     setVisualExplanation(assignment.visualExplanation ?? null);
     setSelectedClassIds(assignment.classIds ?? []);
+    setDueDate(assignment.dueAt ? assignment.dueAt.slice(0, 10) : "");
     showMessage("Draft loaded for editing.");
   }
 
@@ -343,6 +436,7 @@ export function AssignmentStudio() {
     setQuestions([]);
     setVisualExplanation(null);
     setSelectedClassIds([]);
+    setDueDate("");
     setLearningStage("practice");
     showMessage("Create follow-up questions for this same topic. The topic ID is retained.");
   }
@@ -511,8 +605,11 @@ export function AssignmentStudio() {
                 <label className="text-xs font-semibold text-white/75">Subject
                   <input value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="e.g. Database Management Systems" className="mt-2 w-full border border-[var(--line)] bg-[#0b0d0f] px-3 py-3 text-sm text-ink outline-none focus:border-brand" />
                 </label>
-                <label className="text-xs font-semibold text-white/75 sm:col-span-2">Topic
+                <label className="text-xs font-semibold text-white/75">Topic
                   <input value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="e.g. Relational model" className="mt-2 w-full border border-[var(--line)] bg-[#0b0d0f] px-3 py-3 text-sm text-ink outline-none focus:border-brand" />
+                </label>
+                <label className="text-xs font-semibold text-white/75">Due date <span className="font-normal text-white/40">(optional)</span>
+                  <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="mt-2 w-full border border-[var(--line)] bg-[#0b0d0f] px-3 py-3 text-sm text-ink outline-none focus:border-brand" />
                 </label>
                 {classes.length > 0 && <fieldset className="sm:col-span-2">
                   <legend className="text-xs font-semibold text-white/75">Publish to classes <span className="font-normal text-white/40">(leave all unchecked to publish to every student)</span></legend>
@@ -546,10 +643,15 @@ export function AssignmentStudio() {
         </div>
         {published.length === 0 ? <p className="mt-5 border-t border-[var(--line)] pt-4 text-sm text-muted">Nothing published yet.</p> : (
           <div className="mt-4 divide-y divide-[var(--line)]">
-            {published.map((assignment) => <div key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-2"><div><h3 className="text-sm font-semibold text-ink">{assignment.title}</h3><p className="mt-1 text-xs text-muted">{assignment.subject} · {assignment.topic} · {assignment.questions.length} questions</p></div><div className="flex items-center gap-2"><span className="border border-[#526c55] px-2.5 py-1 text-[10px] font-bold uppercase text-[#a9d9ad]">Published</span><button type="button" onClick={() => editDraft(assignment)} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">Edit</button><button type="button" onClick={() => void unpublishAssignment(assignment)} className="rounded-lg border border-[#b35c53]/50 px-3 py-2 text-xs font-semibold text-[#ffb3aa] hover:bg-[#b35c53]/10">Unpublish</button></div></div>)}
+            {published.map((assignment) => {
+              const due = assignmentDueStatus(assignment.dueAt);
+              const counts = submissionCounts[assignment.id];
+              return <div key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-2"><div><h3 className="text-sm font-semibold text-ink">{assignment.title}</h3><p className="mt-1 text-xs text-muted">{assignment.subject} · {assignment.topic} · {assignment.questions.length} questions</p><p className={`mt-1 text-[11px] font-semibold ${due.status === "overdue" ? "text-[#ffb3aa]" : due.status === "due-soon" ? "text-[#e8bd64]" : "text-muted"}`}>{due.label}{counts ? ` · ${counts.submissions} submission${counts.submissions === 1 ? "" : "s"} from ${counts.learners} learner${counts.learners === 1 ? "" : "s"}` : " · No submissions recorded yet"}</p></div><div className="flex flex-wrap items-center gap-2"><span className="border border-[#526c55] px-2.5 py-1 text-[10px] font-bold uppercase text-[#a9d9ad]">Published</span><button type="button" onClick={() => editDraft(assignment)} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">Edit</button><button type="button" onClick={() => void duplicateAssignment(assignment)} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">Duplicate</button><button type="button" onClick={() => void archiveAssignment(assignment)} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">Archive</button><button type="button" onClick={() => void unpublishAssignment(assignment)} className="rounded-lg border border-[#b35c53]/50 px-3 py-2 text-xs font-semibold text-[#ffb3aa] hover:bg-[#b35c53]/10">Unpublish</button></div></div>;
+            })}
           </div>
         )}
-        {assignments.some((assignment) => assignment.status === "draft") && <div className="mt-4 border-t border-[var(--line)] pt-4"><h3 className="text-xs font-bold uppercase tracking-[.12em] text-muted">Saved drafts</h3><div className="mt-2 space-y-2">{assignments.filter((assignment) => assignment.status === "draft").map((assignment) => <button key={assignment.id} type="button" onClick={() => editDraft(assignment)} className="block text-left text-sm font-semibold text-brand hover:text-brand-dark">Edit {assignment.title}</button>)}</div></div>}
+        {assignments.some((assignment) => assignment.status === "draft") && <div className="mt-4 border-t border-[var(--line)] pt-4"><h3 className="text-xs font-bold uppercase tracking-[.12em] text-muted">Saved drafts</h3><div className="mt-2 space-y-2">{assignments.filter((assignment) => assignment.status === "draft").map((assignment) => <div key={assignment.id} className="flex flex-wrap items-center gap-3"><button type="button" onClick={() => editDraft(assignment)} className="text-left text-sm font-semibold text-brand hover:text-brand-dark">Edit {assignment.title}</button><button type="button" onClick={() => void duplicateAssignment(assignment)} className="text-xs font-semibold text-white/60 hover:text-ink">Duplicate</button><button type="button" onClick={() => void archiveAssignment(assignment)} className="text-xs font-semibold text-white/60 hover:text-ink">Archive</button></div>)}</div></div>}
+        {assignments.some((assignment) => assignment.status === "archived") && <div className="mt-4 border-t border-[var(--line)] pt-4"><h3 className="text-xs font-bold uppercase tracking-[.12em] text-muted">Archived</h3><p className="mt-1 text-[11px] text-muted">Hidden from students. Restore to bring an assignment back as a draft.</p><div className="mt-2 space-y-2">{assignments.filter((assignment) => assignment.status === "archived").map((assignment) => <div key={assignment.id} className="flex flex-wrap items-center gap-3"><span className="text-sm text-white/60">{assignment.title}</span><button type="button" onClick={() => void restoreAssignment(assignment)} className="text-xs font-semibold text-brand hover:text-brand-dark">Restore to drafts</button></div>)}</div></div>}
       </SectionCard>
     </div>
   );
