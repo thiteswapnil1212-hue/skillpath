@@ -1,7 +1,7 @@
 import type { VisualExplanation } from "./contracts";
 
 export type QuestionDifficulty = "foundation" | "intermediate" | "advanced";
-export type AssignmentStatus = "draft" | "published";
+export type AssignmentStatus = "draft" | "published" | "archived";
 export type LearningStage = "diagnostic" | "practice";
 
 export type DraftQuestion = {
@@ -32,6 +32,7 @@ export type TeacherAssignment = {
   classIds?: string[];
   createdAt: string;
   publishedAt?: string;
+  dueAt?: string;
   sourceFiles?: string[];
   visualExplanation?: VisualExplanation | null;
 };
