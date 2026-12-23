@@ -8,7 +8,9 @@ const createClassSchema = z.object({ name: z.string().trim().min(1).max(80) }).s
 export async function GET(): Promise<Response> {
   const session = await getTeacherSession();
   if (!session || session.mode !== "authenticated") {
-    return Response.json(apiFailure("AUTHENTICATION_REQUIRED", "Sign in as a teacher to manage classes."), { status: 401 });
+    return Response.json(apiFailure("DEMO_MODE", session
+      ? "You are exploring in teacher demo mode. Real classes and invite codes need the database connected and a teacher account."
+      : "Sign in as a teacher to manage classes."), { status: 401 });
   }
   try {
     const classes = await listTeacherClasses();
@@ -24,7 +26,9 @@ export async function GET(): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const session = await getTeacherSession();
   if (!session || session.mode !== "authenticated") {
-    return Response.json(apiFailure("AUTHENTICATION_REQUIRED", "Sign in as a teacher to create a class."), { status: 401 });
+    return Response.json(apiFailure("DEMO_MODE", session
+      ? "Demo mode cannot create real classes yet — connect the database and sign in as a teacher to create classes with invite codes."
+      : "Sign in as a teacher to create a class."), { status: 401 });
   }
   let body: unknown;
   try { body = await request.json(); } catch {
