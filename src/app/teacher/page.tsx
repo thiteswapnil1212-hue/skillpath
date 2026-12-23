@@ -9,6 +9,9 @@ import { TeacherAnalytics } from "@/components/teacher/teacher-analytics";
 import { ExecutionUsagePanel } from "@/components/teacher/execution-usage-panel";
 import { StudentSessionActions } from "@/components/student/student-session-actions";
 import { IntegrityReviewQueue } from "@/components/teacher/integrity-review-queue";
+import { ClassInsights } from "@/components/teacher/class-insights";
+import { QuizBuilder } from "@/components/teacher/quiz-builder";
+import { AnnouncementsPanel } from "@/components/teacher/announcements-panel";
 import { requireWorkspaceRole } from "@/lib/auth/require-workspace-role";
 import { getTeacherSession } from "@/lib/auth/teacher-session";
 
@@ -38,8 +41,26 @@ export default async function TeacherPage() {
         </div>
       </SectionCard>
 
+      <SectionCard>
+        <h2 className="text-lg font-bold text-ink">How to use this workspace</h2>
+        <ol className="mt-3 grid gap-3 text-sm leading-6 text-muted sm:grid-cols-2 xl:grid-cols-4">
+          <li><strong className="text-ink">1. Create a class</strong> below and share its invite code — students join with that code.</li>
+          <li><strong className="text-ink">2. Assign work</strong> with the quiz builder or the assignment studio, to one class or everyone, with a due date if you want one.</li>
+          <li><strong className="text-ink">3. Track progress</strong> in the class overview, weak-concept heatmap, and learner drill-down.</li>
+          <li><strong className="text-ink">4. Follow up</strong> with announcements and the learners-to-check-in list.</li>
+        </ol>
+        <p className="mt-3 border-t border-[var(--line)] pt-3 text-xs leading-5 text-muted">
+          {session.mode === "demo"
+            ? "You are in teacher demo mode: explore everything, including the clearly labelled sample class. Real classes, accounts, and saved analytics switch on once the database is connected."
+            : "You are signed in with a teacher account. Class data below comes from recorded student activity."}
+        </p>
+      </SectionCard>
+
+      <ClassInsights />
+      <QuizBuilder />
       <AssignmentStudio />
       <ClassManager />
+      <AnnouncementsPanel />
       <IntegrityReviewQueue />
       <section id="student-progress" className="scroll-mt-6 space-y-3">
         <div>
