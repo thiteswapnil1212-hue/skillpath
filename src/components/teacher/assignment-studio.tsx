@@ -14,6 +14,13 @@ import type { ApiResponse } from "@/types/api";
 import type { GeneratedQuestion, TeacherQuizSet, VisualExplanation } from "@/features/teacher-portal/contracts";
 import { draftQuestionsFromNotes } from "@/features/teacher-portal/local-question-drafts";
 import { assignmentDueStatus } from "@/features/teacher-analytics/insights";
+import {
+  duplicateLocalQuiz,
+  loadLocalQuizzes,
+  updateLocalQuiz,
+  LOCAL_QUIZZES_EVENT,
+  type LocalPublishedQuiz,
+} from "@/features/teacher-portal/published-quiz-local";
 
 const difficultyOptions: QuestionDifficulty[] = ["foundation", "intermediate", "advanced"];
 const textDocumentPattern = /\.(txt|md|markdown|csv|js|jsx|ts|tsx|py|java|c|cc|cpp|cs|go|rs|rb|php|html|css|json|sql)$/i;
@@ -21,6 +28,7 @@ const presentationPattern = /\.pptx$/i;
 
 export function AssignmentStudio() {
   const [assignments, setAssignments] = useState<TeacherAssignment[]>([]);
+  const [localQuizzes, setLocalQuizzes] = useState<LocalPublishedQuiz[]>([]);
   const [assignmentId, setAssignmentId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [topicId, setTopicId] = useState<string | null>(null);
@@ -59,6 +67,12 @@ export function AssignmentStudio() {
     return () => window.clearInterval(timer);
   }, [generatingPdf]);
 
+  useEffect(() => {
+    const refreshLocal = () => setLocalQuizzes(loadLocalQuizzes());
+    refreshLocal();
+    window.addEventListener(LOCAL_QUIZZES_EVENT, refreshLocal);
+    return () => window.removeEventListener(LOCAL_QUIZZES_EVENT, refreshLocal);
+  }, []);
   useEffect(() => {
     const toDraft = (question: GeneratedQuestion): DraftQuestion => ({
       id: question.id, prompt: question.prompt, answer: question.correctAnswer, source: question.source.excerpt,
@@ -641,12 +655,16 @@ export function AssignmentStudio() {
           </div>
           <a href="#student-progress" className="text-xs font-semibold text-brand hover:text-brand-dark">Review student results</a>
         </div>
-        {published.length === 0 ? <p className="mt-5 border-t border-[var(--line)] pt-4 text-sm text-muted">Nothing published yet.</p> : (
+        {published.length === 0 && !localQuizzes.some((quiz) => quiz.status === "published" && !assignments.some((item) => item.id === quiz.id)) ? <p className="mt-5 border-t border-[var(--line)] pt-4 text-sm text-muted">Nothing published yet.</p> : (
           <div className="mt-4 divide-y divide-[var(--line)]">
             {published.map((assignment) => {
               const due = assignmentDueStatus(assignment.dueAt);
               const counts = submissionCounts[assignment.id];
               return <div key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-2"><div><h3 className="text-sm font-semibold text-ink">{assignment.title}</h3><p className="mt-1 text-xs text-muted">{assignment.subject} · {assignment.topic} · {assignment.questions.length} questions</p><p className={`mt-1 text-[11px] font-semibold ${due.status === "overdue" ? "text-[#ffb3aa]" : due.status === "due-soon" ? "text-[#e8bd64]" : "text-muted"}`}>{due.label}{counts ? ` · ${counts.submissions} submission${counts.submissions === 1 ? "" : "s"} from ${counts.learners} learner${counts.learners === 1 ? "" : "s"}` : " · No submissions recorded yet"}</p></div><div className="flex flex-wrap items-center gap-2"><span className="border border-[#526c55] px-2.5 py-1 text-[10px] font-bold uppercase text-[#a9d9ad]">Published</span><button type="button" onClick={() => editDraft(assignment)} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">Edit</button><button type="button" onClick={() => void duplicateAssignment(assignment)} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">Duplicate</button><button type="button" onClick={() => void archiveAssignment(assignment)} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">Archive</button><button type="button" onClick={() => void unpublishAssignment(assignment)} className="rounded-lg border border-[#b35c53]/50 px-3 py-2 text-xs font-semibold text-[#ffb3aa] hover:bg-[#b35c53]/10">Unpublish</button></div></div>;
+            })}
+            {localQuizzes.filter((quiz) => quiz.status === "published" && !assignments.some((item) => item.id === quiz.id)).map((quiz) => {
+              const due = assignmentDueStatus(quiz.dueAt ?? undefined);
+              return <div key={quiz.id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-2"><div><h3 className="text-sm font-semibold text-ink">{quiz.title}</h3><p className="mt-1 text-xs text-muted">{quiz.subject} · {quiz.topic} · {quiz.questionCount} questions</p><p className="mt-1 text-[11px] font-semibold text-muted">{due.label} · No submissions recorded yet · Saved on this browser (demo — connect the database to share permanently)</p></div><div className="flex flex-wrap items-center gap-2"><span className="border border-[#526c55] px-2.5 py-1 text-[10px] font-bold uppercase text-[#a9d9ad]">Published</span><button type="button" onClick={() => { duplicateLocalQuiz(quiz); showMessage(`"${quiz.title}" duplicated as a draft on this browser.`); }} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">Duplicate</button><button type="button" onClick={() => { updateLocalQuiz(quiz.id, { status: "archived" }); showMessage(`"${quiz.title}" archived on this browser.`); }} className="rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">Archive</button></div></div>;
             })}
           </div>
         )}
