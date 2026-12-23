@@ -43,7 +43,7 @@ function authFailure(error: unknown, fallbackCode: string, fallbackMessage: stri
   if (error instanceof Error && error.message === "UNAUTHENTICATED") {
     return Response.json(apiFailure("TEACHER_AUTH_REQUIRED", "Teacher access is required."), { status: 401 });
   }
-  const failure = persistenceErrorDetails(error, fallbackCode, error instanceof Error ? error.message : fallbackMessage);
+  const failure = persistenceErrorDetails(error, fallbackCode, fallbackMessage);
   return Response.json(apiFailure(failure.code, failure.message), { status: failure.status });
 }
 
@@ -112,8 +112,8 @@ export async function POST(request: Request): Promise<Response> {
         reviewStatus: parsed.data.status === "published" ? "published" as const : "reviewed" as const,
       })),
     };
-    await saveAssignment(assignment);
-    return Response.json(apiSuccess({ id: assignment.id, title: assignment.title, status: assignment.status, questionCount: questions.length }));
+    const storage = await saveAssignment(assignment);
+    return Response.json(apiSuccess({ id: assignment.id, title: assignment.title, status: assignment.status, questionCount: questions.length, storage, subject: assignment.subject, topic: assignment.topic, dueAt: assignment.dueAt ?? null, questionIds: parsed.data.questionIds }));
   } catch (error) {
     return authFailure(error, "QUIZ_SAVE_FAILED", "Quiz could not be saved.");
   }
