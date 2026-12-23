@@ -62,6 +62,7 @@ export async function GET(request: Request): Promise<Response> {
         events: events.slice(0, 12).map((event) => ({ id: event.id, type: event.type, topicId: event.topicId, assignmentId: event.assignmentId, conceptId: event.conceptId ?? null, occurredAt: event.occurredAt })),
         attempts: attempts.map((attempt) => ({
           id: attempt.id,
+          assignmentId: attempt.assignmentId,
           title: assignmentById.get(attempt.assignmentId)?.title ?? "Published topic",
           subject: assignmentById.get(attempt.assignmentId)?.subject ?? "",
           topic: assignmentById.get(attempt.assignmentId)?.topic ?? "",
