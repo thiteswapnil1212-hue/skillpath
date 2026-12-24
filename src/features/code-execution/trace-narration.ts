@@ -29,7 +29,13 @@ export function narrateTraceStep(input: {
       ? `Function ne jawab wapas bheja: ${returnValue}. Yahi final answer hai.`
       : "Function yahan se jawab wapas bhej raha hai (return).";
   }
-  if (/^(for|while)\b/.test(line)) {
+  if (/^for\b/.test(line)) {
+    const detail = changed.length > 0 ? ` ${changed.join(", ")}.` : added.length > 0 ? ` ${added.join(", ")}.` : "";
+    return /\brange\s*\(/.test(line)
+      ? `Loop ki ek aur baari (round) chali.${detail} Range ek-ek karke values deta hai — values khatam, loop khatam.`
+      : `Loop ki ek aur baari (round) chali.${detail} List ki agli value lekar ye dohrata rahega.`;
+  }
+  if (/^while\b/.test(line)) {
     const detail = changed.length > 0 ? ` ${changed.join(", ")}.` : added.length > 0 ? ` ${added.join(", ")}.` : "";
     return `Loop ki ek aur baari (round) chali.${detail} Jab tak condition sahi hai, ye dohrata rahega.`;
   }
