@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { MagneticButton } from "@/components/ui/magnetic-button";
 import { SplitReveal } from "@/components/ui/text-animation";
 import { ConceptMap } from "@/components/learning/concept-map";
+import { LocalMasterySummary } from "@/components/learning/local-mastery-summary";
 import { ReviewDue } from "@/components/learning/review-due";
 import { VisualExplanationSection } from "@/components/learning/visual-explanation";
 import { CONCEPT_GRAPH, recommendNextMission } from "@/features/adaptive-learning";
@@ -40,6 +41,7 @@ export default async function LearningPage() {
       </PageIntro>
 
       <ReviewDue />
+      <LocalMasterySummary />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="surface-card noise-overlay overflow-hidden rounded-2xl border border-white/10 bg-[#111619]">
           <div className="flex flex-wrap items-end justify-between gap-5 border-b border-white/10 px-5 py-5 sm:px-7">
