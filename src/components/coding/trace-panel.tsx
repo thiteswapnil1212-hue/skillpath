@@ -46,7 +46,7 @@ export function TracePanel({ trace, source, stale = false }: { trace: TraceResul
         Your Python ran step by step in this browser with the public sample call. Watch each line and how the variables change.
       </p>
       <p role="status" aria-live="polite" className="mt-2 rounded-lg border border-brand/30 bg-brand/[.06] px-3 py-2 text-xs leading-5 text-white/85">
-        <strong className="text-brand">Ab kya hua:</strong> {narrateTrace(trace.steps, source, trace.returnValue)[clamped]}
+        <strong className="text-brand">What just happened:</strong> {narrateTrace(trace.steps, source, trace.returnValue)[clamped]}
       </p>
       {stale && (
         <p role="status" className="mt-2 rounded-lg bg-brand/[.07] px-3 py-2 text-xs leading-5 text-[#e8bd64]">
