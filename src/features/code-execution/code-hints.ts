@@ -88,6 +88,7 @@ function checkJavaScriptLike(lines: string[], functionName: string): CodeHint[] 
     if (line.includes("}") && loopDepth > 0 && !/\b(?:for|while)\b/.test(line)) loopDepth -= 1;
   });
 
+  code.forEach((line,index)=>{const m=line.match(/^\s*([A-Za-z_$][\w$]*)\s*=\s*\1\.(?:push|append)\s*\(/);if(m)hints.push({id:"assign-push-result",line:index+1,message:`Line ${index+1}: ${m[1]}.push(...) returns the new length, not the list — assigning it back replaces your list with a number. Just call ${m[1]}.push(...) on its own.`});});
   // Missing return in the mission function.
   if (functionName && joined.includes(functionName) && !/\breturn\b/.test(joined)) {
     const defLine = code.findIndex((line) => line.includes(functionName));
@@ -192,6 +193,7 @@ function checkPython(lines: string[], functionName: string): CodeHint[] {
     }
   });
 
+  code.forEach((line,index)=>{const m=line.match(/^\s*([A-Za-z_]\w*)\s*=\s*\1\.append\s*\(/);if(m)hints.push({id:"assign-append-result",line:index+1,message:`Line ${index+1}: ${m[1]}.append(...) changes the list and returns None — assigning it back makes ${m[1]} become None. Just call ${m[1]}.append(...) on its own line.`});});
   // print instead of return / missing return.
   if (functionName && joined.includes(`def ${functionName}`) && !/\breturn\b/.test(joined)) {
     const defLine = code.findIndex((line) => line.includes(`def ${functionName}`));
