@@ -16,6 +16,7 @@ import {
   type LearnerInsight,
 } from "@/features/teacher-analytics/insights";
 import type { ApiResponse } from "@/types/api";
+import { LessonAndCopyCheck } from "@/components/teacher/lesson-and-copycheck";
 
 const CONCEPT_IDS = Object.keys(CONCEPT_TITLES);
 
@@ -183,6 +184,8 @@ export function ClassInsights() {
           </div>
         )}
       </SectionCard>
+
+      <LessonAndCopyCheck heatmap={heatmap} showSample={showSample} />
 
       <SectionCard>
         <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><AlertTriangle size={17} className="text-brand" />Learners to check in with</h2>
