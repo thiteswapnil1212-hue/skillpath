@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { SiteHeader } from "@/components/layout/site-header";
 import { PageTransition } from "@/components/layout/page-transition";
 import { OfflineSupport } from "@/components/layout/offline-support";
+import Link from "next/link";
 import "./globals.css";
 
 const SITE_URL = "https://skillpath-rose.vercel.app";
@@ -41,6 +42,16 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <OfflineSupport />
         <SiteHeader />
         <PageTransition>{children}</PageTransition>
+        <footer className="border-t border-white/10 px-5 py-8 text-xs text-white/55">
+          <nav aria-label="Footer" className="mx-auto flex max-w-6xl flex-wrap gap-x-5 gap-y-2">
+            <Link href="/learn" className="hover:text-brand">Learn</Link>
+            <Link href="/arena" className="hover:text-brand">Arena</Link>
+            <Link href="/glossary" className="hover:text-brand">Glossary</Link>
+            <Link href="/parent-report" className="hover:text-brand">Parent report</Link>
+            <Link href="/teacher" className="hover:text-brand">Teacher</Link>
+          </nav>
+          <p className="mx-auto mt-3 max-w-6xl">SkillPath — practice with direction. Mastery figures are estimates, not exam marks.</p>
+        </footer>
       </body>
     </html>
   );
