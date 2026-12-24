@@ -468,7 +468,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         if ("error" in result) {
           const isTimeout = result.error.toLowerCase().includes("12-second");
           setErrorCode(isTimeout ? "PYODIDE_TIMEOUT" : "PYODIDE_UNAVAILABLE");
-          setMessage(result.error.replace(/line (\d+)/g, (m, n) => Number(n) > submittedSource.split("\n").length ? "your code" : m) + " Press Run again to retry.");
+          setMessage(result.error.replace(/line (\d+)/g, (m, n) => Number(n) > submittedSource.split("\n").length ? "your code" : m) + (isTimeout ? " Press Run again to retry." : ""));
           return;
         }
 
@@ -712,7 +712,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     <div className="grid gap-0 border-t border-white/10 md:grid-cols-[0.8fr_1.2fr]">
       <label className="border-b border-white/10 p-4 md:border-b-0 md:border-r"> <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/45">Standard input</span><textarea value={stdin} onChange={(event) => setStdin(event.target.value)} rows={2} placeholder="Optional input — Python input() and JavaScript input() read one line at a time" className="mt-2 w-full resize-y bg-transparent font-mono text-xs leading-5 text-white/85 outline-none placeholder:text-white/30" /></label>
       <div className="p-4"><div className="flex items-center justify-between gap-2"><span className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/45">Run result</span><span className="text-[10px] text-white/35">{execution ? `${execution.durationMs ?? "—"} ms` : pending ? "Waiting for API" : "No execution"}</span></div>
-        <p role={hasError ? "alert" : "status"} aria-live="polite" className="mt-2 text-xs leading-5 text-[#e8bd64]">{message}{errorCode ? <span className="ml-1 text-white/45">({errorCode})</span> : null}</p>
+        <p role={hasError ? "alert" : "status"} aria-live="polite" className="mt-2 text-xs leading-5 text-[#e8bd64]">{message}{errorCode && errorCode !== "PYODIDE_UNAVAILABLE" ? <span className="ml-1 text-white/45">({errorCode})</span> : null}</p>
         {submission && <div aria-label="Hidden test results" className="mt-3">
           <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/45">Hidden tests</span><span className={`text-[11px] font-bold ${submission.verdict === "passed" ? "text-[#9ae0c8]" : "text-white/75"}`}>{submission.passed} of {submission.total} passed</span></div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" role="presentation"><div className={`h-full rounded-full transition-all ${submission.verdict === "passed" ? "bg-[#55c86a]" : "bg-gradient-to-r from-brand-dark to-brand"}`} style={{ width: `${(submission.passed / submission.total) * 100}%` }} /></div>
