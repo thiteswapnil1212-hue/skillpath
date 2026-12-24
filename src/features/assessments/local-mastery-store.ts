@@ -1,5 +1,30 @@
 import type { AssessmentResult, ConceptMastery } from "@/types/domain";
 
+/**
+ * Sample progress shown only in the demo workspace. It must never be
+ * persisted as, or read back as, a real learner record — surfaces that
+ * claim "real practice" (parent report, CSV export, mastery graph)
+ * exclude it via isDemoSampleMastery, including copies seeded into
+ * localStorage by older builds.
+ */
+export const DEMO_SAMPLE_MASTERY: ConceptMastery[] = [
+  { conceptId: "variables", probability: 0.85, updatedAt: "2026-12-09T00:00:00.000Z" },
+  { conceptId: "conditionals", probability: 0.68, updatedAt: "2026-12-09T00:00:00.000Z" },
+  { conceptId: "loops", probability: 0.72, updatedAt: "2026-12-09T00:00:00.000Z" },
+  { conceptId: "arrays", probability: 0.58, updatedAt: "2026-12-09T00:00:00.000Z" },
+  { conceptId: "functions", probability: 0.42, updatedAt: "2026-12-09T00:00:00.000Z" },
+  { conceptId: "array-iteration", probability: 0.3, updatedAt: "2026-12-09T00:00:00.000Z" },
+];
+
+/** True only for the exact untouched demo sample above. */
+export function isDemoSampleMastery(mastery: readonly ConceptMastery[]): boolean {
+  return mastery.length === DEMO_SAMPLE_MASTERY.length
+    && DEMO_SAMPLE_MASTERY.every((sample) => mastery.some((item) =>
+      item.conceptId === sample.conceptId
+      && item.probability === sample.probability
+      && item.updatedAt === sample.updatedAt));
+}
+
 export interface LocalMasteryRecord {
   mastery: ConceptMastery[];
   assessmentResult?: AssessmentResult;
