@@ -20,7 +20,7 @@ export interface MasterySnapshot {
 
 export function masteryHistoryKey(learnerId: string): string {
   if (!learnerId.trim()) throw new TypeError("A learner id is required to access mastery history.");
-  return `skillpath:mastery-history:${learnerId}`;
+  return `skillpath:mastery-history:${learnerId.startsWith("demo-") && typeof window !== "undefined" ? getOrCreateBrowserLearnerId() : learnerId}`;
 }
 
 /** Pure: appends a snapshot only when the estimates actually changed. */
