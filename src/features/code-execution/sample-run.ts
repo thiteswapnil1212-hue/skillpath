@@ -131,11 +131,11 @@ export function buildSampleRunProgram(
  */
 export function parseSampleRunOutput(output: string, sampleCall: string): SampleRunResult | null {
   const lines = output.split("\n");
-  const markerIndex = lines.map((line, index) => (line.startsWith(SAMPLE_RUN_MARKER) ? index : -1)).filter((index) => index >= 0).pop();
+  const markerIndex = lines.map((line, index) => (line.includes(SAMPLE_RUN_MARKER) ? index : -1)).filter((index) => index >= 0).pop();
   if (markerIndex === undefined) return null;
   let payload: unknown;
   try {
-    payload = JSON.parse(lines[markerIndex].slice(SAMPLE_RUN_MARKER.length));
+    payload = JSON.parse(lines[markerIndex].slice(lines[markerIndex].indexOf(SAMPLE_RUN_MARKER) + SAMPLE_RUN_MARKER.length));
   } catch {
     return null;
   }
@@ -144,7 +144,7 @@ export function parseSampleRunOutput(output: string, sampleCall: string): Sample
   const hasValue = typeof record.value === "string";
   const hasError = typeof record.error === "string";
   if (hasValue === hasError) return null;
-  const programOutput = lines.filter((_, index) => index !== markerIndex).join("\n").replace(/\n+$/, "");
+  const programOutput = lines.map((line, index) => index === markerIndex ? line.slice(0, line.indexOf(SAMPLE_RUN_MARKER)) : line).filter((line) => !line.includes("__SKILLPATH_")).join("\n").replace(/\n+$/, "");
   return {
     output: programOutput,
     sampleCall,
@@ -161,3 +161,7 @@ export function formatSampleResult(result: SampleRunResult): string {
     : "";
   return `Sample call: ${result.sampleCall} → ${result.returnValue}${hint}`;
 }
+
+export const SAMPLE_EXPECTED: Record<string,string> = {"loop-count":"[3, 2, 1]","array-sum":"6","reverse-string":"'olleh'","max-element":"4","palindrome-check":"True","fizzbuzz":"[1, 2, 'Fizz', 4, 'Buzz']","factorial":"120","count-vowels":"2","second-largest":"3","sort-array":"[1, 2, 3]"};
+export function stripInternalMarkers(output:string):string{return output.split("\n").map(l=>{const i=l.indexOf("__SKILLPATH_");return i>=0?l.slice(0,i):l}).filter(Boolean).join("\n")}
+export function sampleMismatchNote(missionId:string,result:SampleRunResult):string{const e=SAMPLE_EXPECTED[missionId];if(!e||result.error||!result.returnValue)return "";const norm=(x:string)=>x.replace(/"/g,"'").replace(/\s+/g,"");return norm(result.returnValue)===norm(e)?` Expected ${e} — matches.`:` Expected ${e}, but got ${result.returnValue}. Check the logic for this sample.`}
