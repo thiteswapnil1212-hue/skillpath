@@ -29,7 +29,7 @@ import { recordReviewEvent } from "@/features/assessments/spaced-repetition";
 import { recordAttempt } from "@/features/assessments/solution-history";
 import { highestHintLevel } from "@/features/assessments/hint-usage";
 import { runJavaScript } from "@/lib/js/js-client";
-import { buildSampleRunProgram, formatSampleResult, parseSampleRunOutput, sampleCallLabel } from "@/features/code-execution/sample-run";
+import { buildSampleRunProgram, formatSampleResult, parseSampleRunOutput, sampleCallLabel, sampleMismatchNote, stripInternalMarkers } from "@/features/code-execution/sample-run";
 
 const Monaco = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
@@ -451,6 +451,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     setPending(true);
     setExecution(null);
     setSubmission(null);
+    setTraceError("");
     setErrorCode(undefined);
     if (language === "python") {
       const firstRun = getPyodideStatus() !== "ready";
@@ -467,7 +468,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         if ("error" in result) {
           const isTimeout = result.error.toLowerCase().includes("12-second");
           setErrorCode(isTimeout ? "PYODIDE_TIMEOUT" : "PYODIDE_UNAVAILABLE");
-          setMessage(result.error);
+          setMessage(result.error.replace(/line (\d+)/g, (m, n) => Number(n) > submittedSource.split("\n").length ? "your code" : m) + " Press Run again to retry.");
           return;
         }
 
@@ -503,10 +504,10 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
             setExecution({ status: "completed", output: sample.output, provider: "pyodide-local" });
             setMessage(sample.error);
           } else if (sample) {
-            setExecution({ status: "completed", output: [sample.output, formatSampleResult(sample)].filter(Boolean).join("\n"), provider: "pyodide-local" });
+            setExecution({ status: "completed", output: stripInternalMarkers([sample.output, formatSampleResult(sample) + sampleMismatchNote(activeMissionId, sample)].filter(Boolean).join("\n")), provider: "pyodide-local" });
             setMessage(`Python ran locally in your browser. ${formatSampleResult(sample)}`);
           } else {
-            setExecution({ status: "completed", output: result.output, provider: "pyodide-local" });
+            setExecution({ status: "completed", output: stripInternalMarkers(result.output), provider: "pyodide-local" });
             setMessage(result.output.length > 0 ? "Python ran locally in your browser." : "Python ran locally with no output.");
           }
         }
@@ -565,10 +566,10 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
             setExecution({ status: "completed", output: sample.output, provider: "javascript-local" });
             setMessage(sample.error);
           } else if (sample) {
-            setExecution({ status: "completed", output: [sample.output, formatSampleResult(sample)].filter(Boolean).join("\n"), provider: "javascript-local" });
+            setExecution({ status: "completed", output: stripInternalMarkers([sample.output, formatSampleResult(sample) + sampleMismatchNote(activeMissionId, sample)].filter(Boolean).join("\n")), provider: "javascript-local" });
             setMessage(`JavaScript ran locally in your browser. ${formatSampleResult(sample)}`);
           } else {
-            setExecution({ status: "completed", output: result.output, provider: "javascript-local" });
+            setExecution({ status: "completed", output: stripInternalMarkers(result.output), provider: "javascript-local" });
             setMessage(result.output.length > 0 ? "JavaScript ran locally in your browser." : "JavaScript ran locally with no output.");
           }
         }
