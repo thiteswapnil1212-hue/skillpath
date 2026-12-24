@@ -42,8 +42,8 @@ self.onmessage = async (event) => {
     }
 
     const pyodide = await runtimePromise;
-    pyodide.setStdout({ batched: (text) => { output = appendCapped(output, text); } });
-    pyodide.setStderr({ batched: (text) => { errorOutput = appendCapped(errorOutput, text); } });
+    pyodide.setStdout({ batched: (text) => { output = appendCapped(output, text + "\n"); } });
+    pyodide.setStderr({ batched: (text) => { errorOutput = appendCapped(errorOutput, text + "\n"); } });
     // Standard input from the arena's stdin box, one line per input() call;
     // returning null signals EOF so input() raises EOFError like a terminal.
     const stdinLines = stdinText.length > 0 ? stdinText.split("\n") : [];
