@@ -140,18 +140,18 @@ function isTraceStep(value: unknown): value is TraceStep {
  */
 export function parseTraceOutput(output: string, sampleCall: string): TraceResult | null {
   const lines = output.split("\n");
-  const markerIndex = lines.findIndex((line) => line.startsWith(TRACE_MARKER));
+  const markerIndex = lines.findIndex((line) => line.includes(TRACE_MARKER));
   if (markerIndex === -1) return null;
   let payload: unknown;
   try {
-    payload = JSON.parse(lines[markerIndex].slice(TRACE_MARKER.length));
+    payload = JSON.parse(lines[markerIndex].slice(lines[markerIndex].indexOf(TRACE_MARKER) + TRACE_MARKER.length));
   } catch {
     return null;
   }
   if (!payload || typeof payload !== "object") return null;
   const record = payload as Record<string, unknown>;
   if (!Array.isArray(record.steps) || !record.steps.every(isTraceStep)) return null;
-  const programOutput = lines.filter((_, index) => index !== markerIndex).join("\n").replace(/\n+$/, "");
+  const programOutput = lines.map((line,index)=>index===markerIndex?line.slice(0,line.indexOf(TRACE_MARKER)):line).filter((line)=>!line.includes("__SKILLPATH_")).join("\n").replace(/\n+$/, "");
   return {
     steps: (record.steps as TraceStep[]).slice(0, MAX_TRACE_STEPS),
     output: programOutput,
