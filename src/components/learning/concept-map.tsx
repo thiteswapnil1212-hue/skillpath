@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import type { Concept, ConceptId } from "@/types/domain";
 import { isConceptEligible } from "@/features/adaptive-learning";
 import { ARENA_MISSION_DETAILS, LEARNING_MISSIONS } from "@/data/learning";
+import { getOrCreateBrowserLearnerId, isDemoSampleMastery, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 
 type Point = { x: number; y: number };
 const positions: Record<string, Point> = {
@@ -23,7 +24,19 @@ function edgePath(from: Point, to: Point) {
   return `M ${from.x} ${from.y} C ${midpoint} ${from.y}, ${midpoint} ${to.y}, ${to.x} ${to.y}`;
 }
 
-export function ConceptMap({ concepts, mastery }: { concepts: readonly Concept[]; mastery: Record<ConceptId, number> }) {
+export function ConceptMap({ concepts, mastery: serverMastery }: { concepts: readonly Concept[]; mastery: Record<ConceptId, number> }) {
+  // Canonical browser record wins over the server snapshot so the map
+  // shows the same % as check-in/workspace/parent report.
+  const [localMastery, setLocalMastery] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    try {
+      const record = readLocalMasteryRecord(getOrCreateBrowserLearnerId());
+      if (record.mastery.length > 0 && !isDemoSampleMastery(record.mastery)) {
+        setLocalMastery(Object.fromEntries(record.mastery.map((item) => [item.conceptId, item.probability])));
+      }
+    } catch { /* keep server snapshot */ }
+  }, []);
+  const mastery = (localMastery ?? serverMastery) as Record<ConceptId, number>;
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const [active, setActive] = useState<ConceptId | null>(null);
