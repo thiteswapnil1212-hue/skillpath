@@ -33,9 +33,15 @@ export interface LocalMasteryRecord {
   completedMissions?: string[];
 }
 
+export function canonicalLocalLearnerId(learnerId: string): string {
+  // Demo sessions share one browser learner record with guest surfaces
+  // (parent report, daily, mock) so counts never split across ids.
+  if (learnerId.startsWith("demo-") && typeof window !== "undefined") return getOrCreateBrowserLearnerId();
+  return learnerId;
+}
 function storageKey(learnerId: string): string {
   if (!learnerId.trim()) throw new TypeError("A learner id is required to access local mastery.");
-  return `skillpath:mastery:${learnerId}`;
+  return `skillpath:mastery:${canonicalLocalLearnerId(learnerId)}`;
 }
 
 function isConceptMastery(value: unknown): value is ConceptMastery {
@@ -151,7 +157,7 @@ export function markMissionCompleted(learnerId: string, missionId: string): void
  */
 export function codeDraftKey(learnerId: string, missionId: string, language: string): string {
   if (!learnerId.trim()) throw new TypeError("A learner id is required to access code drafts.");
-  return `skillpath:draft:${learnerId}:${missionId}:${language}`;
+  return `skillpath:draft:${canonicalLocalLearnerId(learnerId)}:${missionId}:${language}`;
 }
 
 export function readCodeDraft(learnerId: string, missionId: string, language: string): string | null {
@@ -184,7 +190,7 @@ export function isArenaLanguage(value: unknown): value is ArenaLanguage {
 
 export function arenaLanguageKey(learnerId: string): string {
   if (!learnerId.trim()) throw new TypeError("A learner id is required to access arena preferences.");
-  return `skillpath:arena-language:${learnerId}`;
+  return `skillpath:arena-language:${canonicalLocalLearnerId(learnerId)}`;
 }
 
 export function readArenaLanguage(learnerId: string): ArenaLanguage | null {
@@ -221,7 +227,7 @@ export function normalizeEditorSettings(value: unknown): EditorSettings {
 
 export function editorSettingsKey(learnerId: string): string {
   if (!learnerId.trim()) throw new TypeError("A learner id is required to access arena preferences.");
-  return `skillpath:editor-settings:${learnerId}`;
+  return `skillpath:editor-settings:${canonicalLocalLearnerId(learnerId)}`;
 }
 
 export function readEditorSettings(learnerId: string): EditorSettings {
@@ -254,7 +260,7 @@ export function practiceSecondsBetween(startedAtMs: number, endedAtMs: number): 
 
 export function practiceTimeKey(learnerId: string): string {
   if (!learnerId.trim()) throw new TypeError("A learner id is required to access practice time.");
-  return `skillpath:practice:${learnerId}`;
+  return `skillpath:practice:${canonicalLocalLearnerId(learnerId)}`;
 }
 
 export function readPracticeSeconds(learnerId: string): number {
