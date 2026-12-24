@@ -18,7 +18,7 @@ import { narrateTrace, narrateTraceStep } from "@/features/code-execution/trace-
 
 describe("whatsapp share links", () => {
   it("builds a wa.me link with encoded honest text", () => {
-    const url = whatsappShareUrl(announcementShareText("Quiz Friday", "Loops revise karo"));
+    const url = whatsappShareUrl(announcementShareText("Quiz Friday", "Revise loops"));
     expect(url.startsWith("https://wa.me/?text=")).toBe(true);
     expect(decodeURIComponent(url)).toContain("Quiz Friday");
     expect(decodeURIComponent(url)).toContain("skillpath-rose.vercel.app/student");
@@ -193,7 +193,7 @@ describe("trace narration", () => {
       sourceLine: "total = total + 3",
       isLast: false,
       returnValue: null,
-    })).toContain("total badla: 2 se 5");
+    })).toContain("total changed: 2 became 5");
   });
 });
 
