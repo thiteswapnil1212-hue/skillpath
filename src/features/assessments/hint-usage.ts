@@ -1,3 +1,4 @@
+import { canonicalLocalLearnerId } from "@/features/assessments/local-mastery-store";
 import type { HintLevel } from "@/features/code-execution/mission-hints";
 
 /**
@@ -11,7 +12,7 @@ export type HintUsageRecord = Record<string, HintLevel>;
 
 export function hintUsageKey(learnerId: string): string {
   if (!learnerId.trim()) throw new TypeError("A learner id is required to access hint usage.");
-  return `skillpath:hints:${learnerId}`;
+  return `skillpath:hints:${canonicalLocalLearnerId(learnerId)}`;
 }
 
 function isHintLevel(value: unknown): value is HintLevel {
