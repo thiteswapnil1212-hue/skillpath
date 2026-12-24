@@ -146,7 +146,7 @@ describe("copy-check signal", () => {
 
 describe("trace narration", () => {
   it("narrates variable changes, loops, and returns in plain language", () => {
-    const steps = [
+    const steps: Array<{ line: number; variables: Record<string, string> }> = [
       { line: 1, variables: { n: "3" } },
       { line: 2, variables: { n: "2", result: "[3]" } },
       { line: 3, variables: { n: "2", result: "[3]" } },
