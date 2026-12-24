@@ -354,9 +354,13 @@ export function evaluateVivaAnswers(sourceCode: string, answers: readonly VivaAn
   const expectations: Record<string, { correct: (answer: string) => boolean; feedback: (passed: boolean) => string }> = {
     "loop-condition": {
       correct: (answer) => isLoopBoundExplained(answer, context.condition),
-      feedback: (passed) => passed
-        ? `Your loop checks \`${context.condition}\` before each iteration and stops when that condition is false.`
-        : `Your code checks \`${context.condition}\` before each iteration; explain how that bound determines when it stops.`,
+      feedback: (passed) => context.condition.trim().startsWith("range(")
+        ? (passed
+          ? `Your loop runs over \`${context.condition}\` — range produces those values one by one, and the loop stops when the values run out.`
+          : `Your loop runs over \`${context.condition}\`; explain which values range produces and why the loop stops after the last one.`)
+        : (passed
+          ? `Your loop checks \`${context.condition}\` before each iteration and stops when that condition is false.`
+          : `Your code checks \`${context.condition}\` before each iteration; explain how that bound determines when it stops.`),
     },
     "return-path": {
       correct: isReturnPathExplained,
