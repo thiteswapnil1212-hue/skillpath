@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/layout/site-header";
 import { PageTransition } from "@/components/layout/page-transition";
+import { OfflineSupport } from "@/components/layout/offline-support";
 import "./globals.css";
 
 const SITE_URL = "https://skillpath-rose.vercel.app";
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body>
+        <OfflineSupport />
         <SiteHeader />
         <PageTransition>{children}</PageTransition>
       </body>
