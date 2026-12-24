@@ -29,7 +29,7 @@ import type { AssessmentQuestion, AssessmentResult } from "@/types/domain";
 const CONCEPT_IDS = Object.keys(CONCEPT_TITLES);
 
 /**
- * Daily 5-minute challenge + "Galti se seekho" (learn from mistakes).
+ * Daily 5-minute challenge + learn from your mistakes.
  * The daily pick is date-seeded (same for everyone today, no server).
  * Completion is recorded only from real answers given here. The mistakes
  * set comes only from real recorded submits and the saved check-in —
@@ -142,7 +142,7 @@ export function DailyAndMistakes() {
             )}
             {doneToday && !result && (
               <p role="status" className="rounded-lg border border-[#35543a] bg-[#14231a] px-3 py-2.5 text-xs leading-5 text-[#a9d9ad]">
-                Aaj ka challenge ho gaya — {doneToday.questionsCorrect}/{doneToday.questionsTotal} questions correct. Kal naya challenge aayega.
+                Today's challenge is done — {doneToday.questionsCorrect}/{doneToday.questionsTotal} questions correct. A new challenge comes tomorrow.
               </p>
             )}
             {questions.length > 0 && !result && (
@@ -184,20 +184,20 @@ export function DailyAndMistakes() {
       <SectionCard>
         <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
           <History size={17} className="text-brand" aria-hidden="true" />
-          Galti se seekho — learn from mistakes
+          Learn from your mistakes
         </h2>
         <p className="mt-1 text-xs leading-5 text-muted">
           Built only from your real recorded submits and saved check-in in this browser. Nothing is seeded.
         </p>
         {mistakes.length === 0 ? (
           <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm leading-6 text-muted">
-            Abhi koi galti record nahi hai. Mission submit karo ya check-in do — jo galat hoga, wahi yahan wapas practice ke liye aayega.
+            No mistakes recorded yet. Submit a mission or take the check-in — anything you get wrong will come back here for practice.
           </p>
         ) : (
           <div className="mt-4 space-y-3">
             {weakConcepts.length > 0 && (
               <p className="text-xs text-muted">
-                Sabse zyada galtiyan: <strong className="text-ink">{weakConcepts.slice(0, 3).map(conceptTitle).join(", ")}</strong>
+                Most mistakes in: <strong className="text-ink">{weakConcepts.slice(0, 3).map(conceptTitle).join(", ")}</strong>
               </p>
             )}
             <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
@@ -215,11 +215,11 @@ export function DailyAndMistakes() {
                     </div>
                     {mission ? (
                       <Link href={`/arena?mission=${mission.id}`} className="rounded-lg border border-brand/50 px-3 py-2 text-xs font-bold text-brand hover:bg-brand/10">
-                        Dobara try karo
+                        Try again
                       </Link>
                     ) : (
                       <Link href="/practice" className="rounded-lg border border-brand/50 px-3 py-2 text-xs font-bold text-brand hover:bg-brand/10">
-                        Practice karo
+                        Practise
                       </Link>
                     )}
                   </li>
@@ -228,7 +228,7 @@ export function DailyAndMistakes() {
             </ul>
             {weakConcepts[0] && (
               <Link href={`/learn/${weakConcepts[0]}`} className="inline-block text-xs font-bold text-brand hover:text-brand-dark">
-                Pehle {conceptTitle(weakConcepts[0])} notes dobara padho →
+                Read the {conceptTitle(weakConcepts[0])} notes again first →
               </Link>
             )}
           </div>
