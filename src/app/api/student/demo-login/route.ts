@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import { clearDemoStudentSession, isStudentDemoModeEnabled, setDemoStudentSession } from "@/lib/auth/student-session";
+import { clearDemoStudentSession, getExistingDemoStudentId, isStudentDemoModeEnabled, setDemoStudentSession } from "@/lib/auth/student-session";
 import { apiFailure, apiSuccess } from "@/types/api";
 import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 
@@ -22,7 +22,7 @@ export async function POST(request: Request): Promise<Response> {
   const parsed = credentialsSchema.safeParse(body);
   if (!parsed.success) return Response.json(apiFailure("INVALID_CREDENTIALS", "Enter any non-empty email or name and password."), { status: 400 });
 
-  await setDemoStudentSession(randomUUID());
+  await setDemoStudentSession((await getExistingDemoStudentId()) ?? randomUUID());
   return Response.json(apiSuccess({ demoMode: true }));
 }
 
