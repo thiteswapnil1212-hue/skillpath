@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { scoreAssessment } from "@/features/assessments/question-bank";
-import { countLocalVivaAttempt, hasLocalVivaAttempt, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { countLocalVivaAttempt, hasLocalVivaAttempt, mergeLocalMasteryRecords, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import { selectNextMission } from "@/features/adaptive-learning";
 import { LEARNING_MISSIONS } from "@/data/learning";
 
@@ -61,5 +61,17 @@ describe("browser mastery persistence", () => {
     writeLocalMasteryRecord(learnerId, { mastery, vivaAttempts: ["countdown"] });
 
     expect(readLocalMasteryRecord(learnerId).vivaAttempts).toEqual(["countdown"]);
+  });
+});
+
+describe("canonical record merge (consistency)", () => {
+  it("merges legacy records: latest mastery, union completions, latest assessment", () => {
+    const merged = mergeLocalMasteryRecords(
+      { mastery: [{ conceptId: "loops", probability: 0.57, updatedAt: "2026-12-24T00:00:00.000Z" }], completedMissions: ["loop-count"] },
+      { mastery: [{ conceptId: "loops", probability: 0.89, updatedAt: "2026-12-23T00:00:00.000Z" }, { conceptId: "arrays", probability: 0.89, updatedAt: "2026-12-24T00:00:00.000Z" }], completedMissions: ["array-sum"] },
+    );
+    expect(merged.mastery.find((item) => item.conceptId === "loops")?.probability).toBe(0.57);
+    expect(merged.mastery.find((item) => item.conceptId === "arrays")?.probability).toBe(0.89);
+    expect(merged.completedMissions?.sort()).toEqual(["array-sum", "loop-count"]);
   });
 });
