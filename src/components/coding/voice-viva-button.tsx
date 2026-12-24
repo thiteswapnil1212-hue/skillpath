@@ -115,7 +115,7 @@ export function VoiceVivaButton({
         </button>
       ) : (
         <button type="button" onClick={start} disabled={disabled || supported === null} aria-label="Answer by voice" className="inline-flex items-center gap-1.5 rounded-lg border border-brand/50 px-3 py-2 text-xs font-bold text-brand transition hover:bg-brand/10 disabled:opacity-50">
-          <Mic size={12} aria-hidden="true" /> Bol ke jawab do (voice)
+          <Mic size={12} aria-hidden="true" /> Answer by voice
         </button>
       )}
       <label className="inline-flex items-center gap-1.5 text-[11px] text-white/55">
