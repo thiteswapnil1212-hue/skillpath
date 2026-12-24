@@ -1,3 +1,4 @@
+import { canonicalLocalLearnerId } from "@/features/assessments/local-mastery-store";
 import type { AssessmentQuestion, AssessmentQuestionResult } from "@/types/domain";
 
 /**
@@ -66,7 +67,7 @@ export interface MockTestRecord {
 
 export function mockTestKey(learnerId: string): string {
   if (!learnerId.trim()) throw new TypeError("A learner id is required to access mock tests.");
-  return `skillpath:mock-tests:${learnerId}`;
+  return `skillpath:mock-tests:${canonicalLocalLearnerId(learnerId)}`;
 }
 
 function isMockTestRecord(value: unknown): value is MockTestRecord {
