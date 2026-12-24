@@ -98,6 +98,38 @@ describe("parent report", () => {
     expect(report.hasAnyRecord).toBe(true);
   });
 
+  it("mastery alone is not a record — no fake report without practice", () => {
+    const report = buildParentReport({
+      completedMissionIds: [],
+      missionsTotal: 30,
+      attempts: [],
+      dailyRecords: [],
+      mastery: [
+        { conceptId: "variables", probability: 0.98 },
+        { conceptId: "loops", probability: 0.78 },
+      ],
+      streakDays: 0,
+    });
+    expect(report.hasAnyRecord).toBe(false);
+    expect(report.masteryEstimates).toEqual([]);
+    expect(report.strongestConcept).toBeNull();
+    expect(report.nextFocusConcept).toBeNull();
+  });
+
+  it("a completed check-in counts as real practice", () => {
+    const report = buildParentReport({
+      completedMissionIds: [],
+      missionsTotal: 30,
+      attempts: [],
+      dailyRecords: [],
+      mastery: [{ conceptId: "loops", probability: 0.5 }],
+      hasAssessmentRecord: true,
+      streakDays: 0,
+    });
+    expect(report.hasAnyRecord).toBe(true);
+    expect(report.masteryEstimates).toEqual([{ conceptId: "loops", percent: 50 }]);
+  });
+
   it("reports an honest empty state", () => {
     const report = buildParentReport({
       completedMissionIds: [],
