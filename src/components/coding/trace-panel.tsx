@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { TraceResult } from "@/features/code-execution/trace";
+import { narrateTrace } from "@/features/code-execution/trace-narration";
 
 /**
  * Step-through view of a Python trace: current line highlighted,
@@ -43,6 +44,9 @@ export function TracePanel({ trace, source, stale = false }: { trace: TraceResul
       </div>
       <p className="mt-1 text-[11px] leading-5 text-white/55">
         Your Python ran step by step in this browser with the public sample call. Watch each line and how the variables change.
+      </p>
+      <p role="status" aria-live="polite" className="mt-2 rounded-lg border border-brand/30 bg-brand/[.06] px-3 py-2 text-xs leading-5 text-white/85">
+        <strong className="text-brand">Ab kya hua:</strong> {narrateTrace(trace.steps, source, trace.returnValue)[clamped]}
       </p>
       {stale && (
         <p role="status" className="mt-2 rounded-lg bg-brand/[.07] px-3 py-2 text-xs leading-5 text-[#e8bd64]">
