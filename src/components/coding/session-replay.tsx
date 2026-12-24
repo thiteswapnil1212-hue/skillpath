@@ -84,7 +84,7 @@ export function SessionReplay({ events, onStartNewAttempt, initialTimestamp }: S
       <label htmlFor="timeline-scrubber" className="mt-5 block text-xs font-bold text-ink">Replay position</label>
       <div className="relative mt-3 h-6">
         <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white/15" aria-hidden="true" />
-        {events.map((event, index) => <motion.button key={event.id} type="button" aria-label={`Jump to ${event.kind} event ${index + 1}`} onClick={() => setSelectedIndex(index)} className={`absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#12171a] ${event.kind === "run" ? "bg-brand" : event.kind === "submit" ? "bg-[#67c9a2]" : event.kind === "focus-change" ? "bg-[#d66a5d]" : "bg-white/40"} ${index === activeIndex ? "ring-2 ring-brand/40" : ""}`} style={{ left: `${events.length === 1 ? 0 : (index / (events.length - 1)) * 100}%` }} />)}
+        {events.slice(-50).map((event, offset) => { const index = events.length - Math.min(50, events.length) + offset; return <motion.button key={event.id} type="button" aria-label={`Jump to ${event.kind} event ${index + 1}`} onClick={() => setSelectedIndex(index)} className={`absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#12171a] ${event.kind === "run" ? "bg-brand" : event.kind === "submit" ? "bg-[#67c9a2]" : event.kind === "focus-change" ? "bg-[#d66a5d]" : "bg-white/40"} ${index === activeIndex ? "ring-2 ring-brand/40" : ""}`} style={{ left: `${events.length === 1 ? 0 : (index / (events.length - 1)) * 100}%` }} />; })}
       </div>
       <input
         id="timeline-scrubber"
@@ -98,7 +98,7 @@ export function SessionReplay({ events, onStartNewAttempt, initialTimestamp }: S
       />
       {selectedEvent && <p className="mt-2 text-xs text-muted"><time dateTime={selectedEvent.occurredAt}>{formatTimestamp(selectedEvent.occurredAt)}</time> · {eventDescription(selectedEvent)}</p>}
       <ol className="mt-4 max-h-56 space-y-1.5 overflow-auto">
-        {events.map((event, index) => <li key={event.id}>
+        {events.slice(-50).map((event, offset) => { const index = events.length - Math.min(50, events.length) + offset; return <li key={event.id}>
           <button
             type="button"
             aria-current={index === activeIndex ? "step" : undefined}
@@ -108,8 +108,8 @@ export function SessionReplay({ events, onStartNewAttempt, initialTimestamp }: S
             <time dateTime={event.occurredAt} className="shrink-0 tabular-nums">{formatTimestamp(event.occurredAt)}</time>
             <span>{eventDescription(event)}</span>
           </button>
-        </li>)}
-      </ol>
+        </li>; })}
+      </ol>{events.length > 50 && <p className="mt-2 text-[11px] text-muted">Showing latest 50 of {events.length} events.</p>}
     </> : <p className="mt-4 text-sm text-muted">Edit code or run an action to begin this attempt’s timeline.</p>}
   </section>;
 }
