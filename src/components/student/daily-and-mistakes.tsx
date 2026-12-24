@@ -50,6 +50,8 @@ export function DailyAndMistakes() {
     const days = new Set(records.map((record) => record.dateKey));
     if (learnerId) {
       for (const attempt of readAttempts(learnerId)) days.add(attempt.at.slice(0, 10));
+      const assessedAt = readLocalMasteryRecord(learnerId).assessmentResult?.completedAt;
+      if (assessedAt) days.add(assessedAt.slice(0, 10));
     }
     return calculateStreakDays([...days]);
   }, [records, learnerId]);
