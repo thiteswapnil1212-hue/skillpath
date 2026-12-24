@@ -14,6 +14,7 @@ const links = [
   { href: "/practice", label: "Practice" },
   { href: "/glossary", label: "Glossary" },
   { href: "/bookmarks", label: "Bookmarks" },
+  { href: "/parent-report", label: "Parent report" },
   { href: "/assessment", label: "Assessment" },
   { href: "/login/teacher", label: "Teacher login" },
 ];
