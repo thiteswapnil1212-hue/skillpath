@@ -1,3 +1,4 @@
+import { canonicalLocalLearnerId } from "@/features/assessments/local-mastery-store";
 /**
  * Solution attempt history (F13): one record per real hidden-test submit
  * in this browser — date, language, tests passed, and the highest hint
@@ -18,7 +19,7 @@ export const MAX_ATTEMPT_RECORDS = 200;
 
 export function attemptHistoryKey(learnerId: string): string {
   if (!learnerId.trim()) throw new TypeError("A learner id is required to access attempt history.");
-  return `skillpath:attempts:${learnerId}`;
+  return `skillpath:attempts:${canonicalLocalLearnerId(learnerId)}`;
 }
 
 function isAttemptRecord(value: unknown): value is AttemptRecord {
