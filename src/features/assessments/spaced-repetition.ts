@@ -1,3 +1,4 @@
+import { canonicalLocalLearnerId } from "@/features/assessments/local-mastery-store";
 /**
  * Spaced repetition, local and honest.
  *
@@ -75,7 +76,7 @@ export function isReviewRecord(value: unknown): value is ReviewRecord {
 
 export function reviewStorageKey(learnerId: string): string {
   if (!learnerId.trim()) throw new TypeError("A learner id is required to access review schedule.");
-  return `skillpath:reviews:${learnerId}`;
+  return `skillpath:reviews:${canonicalLocalLearnerId(learnerId)}`;
 }
 
 export function readReviewRecords(learnerId: string): ReviewRecord[] {
