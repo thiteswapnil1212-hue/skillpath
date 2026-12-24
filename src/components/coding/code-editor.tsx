@@ -13,6 +13,7 @@ import { buildCountDownHarness, parseCountDownTestOutput, type CountDownTestResu
 import { buildMissionHarness, parseMissionTestOutput } from "@/features/code-execution/mission-tests";
 import { MISSION_CONCEPTS, updateMissionMasteryFromSubmission } from "@/features/code-execution/mastery";
 import { evaluateVivaAnswers, prepareGenericVivaForSubmit, prepareVivaForSubmit, updateVivaMastery } from "@/features/viva/viva";
+import { VoiceVivaButton } from "@/components/coding/voice-viva-button";
 import { clearCodeDraft, countLocalVivaAttempt, DEFAULT_EDITOR_SETTINGS, getOrCreateBrowserLearnerId, hasLocalVivaAttempt, markMissionCompleted, practiceSecondsBetween, readArenaLanguage, readPracticeSeconds, recordPracticeSeconds, readCodeDraft, readEditorSettings, readLocalMasteryRecord, writeArenaLanguage, writeCodeDraft, writeEditorSettings, writeLocalMasteryRecord, type EditorSettings } from "@/features/assessments/local-mastery-store";
 import { MagneticButton } from "@/components/ui/magnetic-button";
 import { AnimatedNumber } from "@/components/ui/text-animation";
@@ -736,6 +737,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
                   required
                   className="mt-2 w-full rounded-lg border border-white/15 bg-[#18262e] px-3 py-2 text-xs leading-5 text-white/85 outline-none focus:border-brand disabled:opacity-70"
                 />
+                {vivaEvaluations.length === 0 && <VoiceVivaButton disabled={pending} onTranscript={(text) => setVivaAnswers((current) => ({ ...current, [question.id]: current[question.id]?.trim() ? `${current[question.id].trim()} ${text}` : text }))} />}
                 {evaluation && <p className="mt-2 rounded-lg bg-brand/[.07] px-3 py-2 text-xs leading-5 text-white/75"><strong><AnimatedNumber value={evaluation.score * 100} suffix="%" /> · Heuristic feedback:</strong> {evaluation.feedback}</p>}
               </div>;
             })}
