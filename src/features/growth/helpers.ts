@@ -1,3 +1,4 @@
+import { canonicalLocalLearnerId } from "@/features/assessments/local-mastery-store";
 /**
  * Pure helpers for the growth features: WhatsApp share links, the daily
  * challenge pick, learn-from-mistakes derivation, parent-report summary,
@@ -83,7 +84,7 @@ export interface DailyRecord {
 }
 
 export function dailyRecordKey(learnerId: string): string {
-  return `skillpath:daily:${learnerId}`;
+  return `skillpath:daily:${canonicalLocalLearnerId(learnerId)}`;
 }
 
 function isDailyRecord(value: unknown): value is DailyRecord {
@@ -220,7 +221,7 @@ export function buildParentReport(input: {
     || input.hasAssessmentRecord === true;
   const estimates = hasAnyRecord
     ? input.mastery
-      .map((item) => ({ conceptId: item.conceptId, percent: Math.round(item.probability * 100) }))
+      .map((item) => ({ conceptId: item.conceptId, percent: Math.min(input.completedMissionIds.length>0||input.attempts.length>0?95:85, Math.round(item.probability * 100)) }))
       .sort((a, b) => b.percent - a.percent)
     : [];
   return {
