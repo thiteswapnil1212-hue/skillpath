@@ -22,7 +22,7 @@ type PendingRun = {
   timer?: ReturnType<typeof setTimeout>;
 };
 
-const RUNTIME_LOAD_TIMEOUT_MS = 60_000;
+const RUNTIME_LOAD_TIMEOUT_MS = 25_000;
 
 /** Defensive cap for worker output: the worker caps itself, but a cached
  * older worker could still return an unbounded string. */
@@ -33,6 +33,13 @@ export function truncatePythonOutput(output: string): string {
   return output.slice(0, MAX_PYTHON_OUTPUT_CHARS) + "\n[Output truncated at 64 KiB.]";
 }
 
+export function sanitizePythonError(error:string):string{
+  const lines=error.split("\n").map(l=>l.replace(/__SKILLPATH_\w+\{[^}]*\}/g,"").trimEnd()).filter(l=>!/^\s*File "<exec>", line \d+/.test(l)||true);
+  const joined=lines.join("\n");
+  // Harness frames report lines beyond the learner source (e.g. line 597
+  // for a 10-line program); never show a line the editor does not have.
+  return joined.replace(/line (\d+)/g,(m,n)=>Number(n)>200?"your code":m).replace(/\(your code\)/g,"(in your code)");
+}
 let worker: Worker | null = null;
 let status: PyodideStatus = "idle";
 let nextRequestId = 1;
@@ -62,7 +69,7 @@ function handleWorkerMessage(event: MessageEvent<WorkerResponse>) {
       clearTimeout(pending.loadTimer);
       pending.timer = setTimeout(() => {
         if (!pendingRuns.has(id)) return;
-        disposeWorker("The Python program exceeded the 12-second execution limit.");
+        disposeWorker("The Python program exceeded the 12-second execution limit. Press Run again to retry.");
       }, pending.timeoutMs);
     }
     return;
@@ -83,7 +90,7 @@ function handleWorkerMessage(event: MessageEvent<WorkerResponse>) {
   if (message.ok) {
     pending.resolve({ output: truncatePythonOutput(typeof message.output === "string" ? message.output : "") });
   } else {
-    pending.resolve({ error: message.error || "The Python program failed." });
+    pending.resolve({ error: sanitizePythonError(message.error || "The Python program failed.") });
   }
 }
 
@@ -129,7 +136,7 @@ export function runPython(code: string, timeoutMs = 12_000, stdin = ""): Promise
     const id = nextRequestId++;
     const loadTimer = setTimeout(() => {
       if (!pendingRuns.has(id)) return;
-      disposeWorker("The Python runtime took too long to load. Check the browser connection and try again.");
+      disposeWorker("The Python runtime took too long to load (25-second limit). Check your connection and press Run again to retry.");
     }, status === "ready" ? 0 : RUNTIME_LOAD_TIMEOUT_MS);
     pendingRuns.set(id, { resolve, loadTimer, timeoutMs });
 
@@ -137,7 +144,7 @@ export function runPython(code: string, timeoutMs = 12_000, stdin = ""): Promise
       clearTimeout(loadTimer);
       pendingRuns.get(id)!.timer = setTimeout(() => {
         if (!pendingRuns.has(id)) return;
-        disposeWorker("The Python program exceeded the 12-second execution limit.");
+        disposeWorker("The Python program exceeded the 12-second execution limit. Press Run again to retry.");
       }, timeoutMs);
     }
 
