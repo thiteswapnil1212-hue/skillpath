@@ -460,12 +460,12 @@ export function parseMissionTestOutput(output: string, missionId: string): Missi
   const resultLine = output
     .split(/\r?\n/)
     .reverse()
-    .find((line) => line.startsWith(MISSION_HIDDEN_TEST_RESULT_MARKER));
+    .find((line) => line.includes(MISSION_HIDDEN_TEST_RESULT_MARKER));
   if (!resultLine) return null;
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(resultLine.slice(MISSION_HIDDEN_TEST_RESULT_MARKER.length)) as unknown;
+    parsed = JSON.parse(resultLine.slice(resultLine.indexOf(MISSION_HIDDEN_TEST_RESULT_MARKER) + MISSION_HIDDEN_TEST_RESULT_MARKER.length)) as unknown;
   } catch {
     return null;
   }
