@@ -160,7 +160,7 @@ export function generateVivaQuestions(sourceCode: string): VivaQuestion[] {
     return [
       {
         id: "loop-condition",
-        prompt: `Your code checks \`${context.condition}\` in its loop. What does that condition test before each iteration, and when does the loop stop?`,
+        prompt: context.condition.trim().startsWith("range(") ? `Your loop runs over \`${context.condition}\`. Which values does it produce, and when does the loop stop?` : `Your code checks \`${context.condition}\` in its loop. What does that condition test before each iteration, and when does the loop stop?`,
         conceptId: "loops",
       },
       {
@@ -228,8 +228,8 @@ function normalizeAnswer(answer: string): string {
 function isLoopBoundExplained(answer: string, condition: string): boolean {
   const normalized = normalizeAnswer(answer);
   const conditionText = normalizeAnswer(condition);
-  const namesCondition = normalized.includes(conditionText) || /\b(?:condition|loop|counter|cursor|number)\b/.test(normalized);
-  const explainsInclusiveBound = /(?:at least 1|greater than or equal(?: to)? 1|>=\s*1|down to 1|until .{0,30}(?:below|less than) 1|stop(?:s)? .{0,30}(?:below|less than) 1|drop(?:s)? below 1|reach(?:es)? 0|become(?:s)? 0|stop(?:s)? .{0,30}\b0\b)/.test(normalized);
+  const namesCondition = normalized.includes(conditionText) || /\b(?:condition|loop|counter|cursor|number|range|values?|start|step|down|decreas\w*|each)\b/.test(normalized);
+  const explainsInclusiveBound = /(?:at least 1|greater than or equal(?: to)? 1|>=\s*1|down to 1|until .{0,30}(?:below|less than) 1|stop(?:s)? .{0,30}(?:below|less than) 1|drop(?:s)? below 1|reach(?:es)? 0|become(?:s)? 0|stop(?:s)? .{0,30}\b0\b|range .{0,40}(?:exclud\w*|not includ\w*|before) 0|last (?:value|number) is 1|ends? (?:at|with) 1|goes? down to 1|count\w* down)/.test(normalized);
   const explainsLoopBehavior = /\b(?:loop|repeat|iterate|continue|stops?|ends?|until|while|condition)\b/.test(normalized);
   const contradictsBound = /(?:stop|end|finish)(?:s)? .{0,20}(?:at|when it reaches?) 1\b/.test(normalized);
   return namesCondition && explainsInclusiveBound && explainsLoopBehavior && !contradictsBound;
@@ -243,15 +243,15 @@ function isReturnPathExplained(answer: string): boolean {
     && /\b(?:item|element|value|number)\b/.test(normalized);
   const hasOne = /\b1\b/.test(normalized);
   const isExactArray = /\[\s*1\s*\]/.test(normalized);
-  return describesReturn && describesCollection && ((describesOnlyOne && hasOne) || isExactArray);
+  return (describesReturn || isExactArray) && (describesCollection || isExactArray) && ((describesOnlyOne && hasOne) || isExactArray || (hasOne && /\b(?:only|single|just)\b/.test(normalized)));
 }
 
 function isAccumulatorRoleExplained(answer: string, collectionName: string): boolean {
   const normalized = normalizeAnswer(answer);
   const namesCollection = normalized.includes(collectionName.toLowerCase())
     || /\b(?:array|list|collection)\b/.test(normalized);
-  const describesRole = /\b(?:store|hold|contain|collect|accumulate|append)\w*\b/.test(normalized);
-  const describesSequence = /\b(?:countdown|count down|from|down to|through|each|every|1)\b/.test(normalized);
+  const describesRole = /\b(?:store|hold|contain|collect|accumulate|append|add|build|keep|save|push|grow|fill)\w*\b/.test(normalized);
+  const describesSequence = /\b(?:countdown|count down|from|down to|through|each|every|values?|numbers?|sequence|order|1)\b/.test(normalized);
   return namesCollection && describesRole && describesSequence;
 }
 
