@@ -3,8 +3,7 @@ import type { TraceStep } from "@/features/code-execution/trace";
 /**
  * Plain-language narration for one trace step, derived deterministically
  * from the step data and the learner's own source line — no LLM, nothing
- * leaves the browser. Simple English with a Hinglish-friendly tone, so a
- * beginner can follow "ab kya hua" (what just happened) at every step.
+ * leaves the browser. Simple English, so a beginner can follow what just happened at every step.
  */
 export function narrateTraceStep(input: {
   step: TraceStep;
@@ -21,44 +20,44 @@ export function narrateTraceStep(input: {
   for (const [name, value] of Object.entries(step.variables)) {
     const before = previous?.variables[name];
     if (before === undefined) added.push(`${name} = ${value}`);
-    else if (before !== value) changed.push(`${name} badla: ${before} se ${value} ho gaya`);
+    else if (before !== value) changed.push(`${name} changed: ${before} became ${value}`);
   }
 
   if (/^return\b/.test(line)) {
     return returnValue !== null
-      ? `Function ne jawab wapas bheja: ${returnValue}. Yahi final answer hai.`
-      : "Function yahan se jawab wapas bhej raha hai (return).";
+      ? `The function sent back its answer: ${returnValue}. That is the final answer.`
+      : "The function sends its answer back from here (return).";
   }
   if (/^for\b/.test(line)) {
     const detail = changed.length > 0 ? ` ${changed.join(", ")}.` : added.length > 0 ? ` ${added.join(", ")}.` : "";
     return /\brange\s*\(/.test(line)
-      ? `Loop ki ek aur baari (round) chali.${detail} Range ek-ek karke values deta hai — values khatam, loop khatam.`
-      : `Loop ki ek aur baari (round) chali.${detail} List ki agli value lekar ye dohrata rahega.`;
+      ? `The loop ran one more round.${detail} Range gives values one by one — when the values end, the loop ends.`
+      : `The loop ran one more round.${detail} It will keep repeating with the next value from the list.`;
   }
   if (/^while\b/.test(line)) {
     const detail = changed.length > 0 ? ` ${changed.join(", ")}.` : added.length > 0 ? ` ${added.join(", ")}.` : "";
-    return `Loop ki ek aur baari (round) chali.${detail} Jab tak condition sahi hai, ye dohrata rahega.`;
+    return `The loop ran one more round.${detail} It keeps repeating while the condition is true.`;
   }
   if (/^(if|elif|else)\b/.test(line)) {
-    return "Yahan decision ho raha hai — condition check karke program ek raasta chunega.";
+    return "A decision happens here — the program checks the condition and picks a path.";
   }
   if (/\.append\(|\.push\(/.test(line)) {
-    const detail = changed.length > 0 ? ` Ab ${changed.join(", ")}.` : "";
-    return `List me ek nayi value jodi gayi.${detail}`;
+    const detail = changed.length > 0 ? ` Now ${changed.join(", ")}.` : "";
+    return `A new value was added to the list.${detail}`;
   }
   if (added.length > 0 && changed.length === 0) {
-    return `Naya variable bana: ${added.join(", ")}. Ab program ise yaad rakhega.`;
+    return `A new variable was created: ${added.join(", ")}. The program will remember it now.`;
   }
   if (changed.length > 0) {
-    return `${changed.join(", ")}. Purani value gayi, nayi value save ho gayi.`;
+    return `${changed.join(", ")}. The old value is gone, the new value is saved.`;
   }
   if (isLast && returnValue !== null) {
-    return `Program khatam. Final jawab: ${returnValue}.`;
+    return `Program finished. Final answer: ${returnValue}.`;
   }
   if (!previous) {
-    return "Program yahan se shuru hua. Pehli line chalne wali hai.";
+    return "The program started here. The first line is about to run.";
   }
-  return "Ye line chali, koi variable nahi badla. Program agli line par badha.";
+  return "This line ran and no variable changed. The program moved to the next line.";
 }
 
 /** Narrations for every step, in order. */
