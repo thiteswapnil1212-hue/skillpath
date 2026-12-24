@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { ConceptMastery } from "@/types/domain";
 import { conceptTitle } from "@/data/learning";
-import { getOrCreateBrowserLearnerId, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { getOrCreateBrowserLearnerId, isDemoSampleMastery, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 
 /**
  * Mastery over time, from real local snapshots only. A snapshot is
@@ -65,7 +65,9 @@ export function MasteryGraph({ learnerId: initialLearnerId }: { learnerId?: stri
   useEffect(() => {
     try {
       const learnerId = initialLearnerId ?? getOrCreateBrowserLearnerId();
-      const mastery = readLocalMasteryRecord(learnerId).mastery;
+      const saved = readLocalMasteryRecord(learnerId).mastery;
+      // Demo sample estimates must not become "real" graph history.
+      const mastery = isDemoSampleMastery(saved) ? [] : saved;
       const next = withMasterySnapshot(readMasterySnapshots(learnerId), mastery, new Date());
       window.localStorage.setItem(masteryHistoryKey(learnerId), JSON.stringify(next));
       setSnapshots(next);
