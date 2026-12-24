@@ -10,6 +10,10 @@ import { conceptTitle } from "@/data/learning";
 import type { GeneratedQuestion, TeacherQuizSet, VisualExplanation } from "@/features/teacher-portal/contracts";
 import type { LearningEventType } from "@/features/student-portal/events";
 import type { ApiResponse } from "@/types/api";
+import { getOrCreateBrowserLearnerId, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { readAttempts } from "@/features/assessments/solution-history";
+import { readDailyRecords } from "@/features/growth/helpers";
+import { calculateStreakDays } from "@/features/teacher-analytics/summary";
 
 type StudentAssignment = Pick<TeacherQuizSet, "id" | "topicId" | "learningStage" | "title" | "subject" | "topic" | "availableFrom" | "dueAt" | "visualExplanation"> & {
   questions: Array<Pick<GeneratedQuestion, "id" | "type" | "prompt" | "options" | "topic" | "difficulty" | "conceptId">>;
@@ -37,6 +41,20 @@ type StudentProgress = {
 type Phase = "overview" | "diagnostic" | "explanation" | "practice" | "complete";
 
 type StudentClass = { id: string; name: string; inviteCode: string; createdAt: string };
+
+/** Same streak source as daily card/parent report: canonical local activity. */
+function localStreakDays(serverStreak?: number): number {
+  try {
+    const learnerId = getOrCreateBrowserLearnerId();
+    const days = new Set<string>([
+      ...readAttempts(learnerId).map((attempt) => attempt.at.slice(0, 10)),
+      ...readDailyRecords(learnerId).map((record) => record.dateKey),
+    ]);
+    const assessedAt = readLocalMasteryRecord(learnerId).assessmentResult?.completedAt;
+    if (assessedAt) days.add(assessedAt.slice(0, 10));
+    return Math.max(serverStreak ?? 0, calculateStreakDays([...days]));
+  } catch { return serverStreak ?? 0; }
+}
 
 function phaseTitle(phase: Phase): string {
   switch (phase) {
@@ -293,7 +311,7 @@ export function LearningPortal() {
         { label: "Published topics", value: progress.summary.availableTopics },
         { label: "Topics completed", value: `${progress.summary.completedTopics}/${progress.summary.availableTopics} · ${progress.summary.completionPercent}%` },
         { label: "Practice average", value: progress.summary.practiceAverage === null ? "Not measured" : `${progress.summary.practiceAverage}%` },
-        { label: "Day streak", value: progress.streakDays === undefined ? "—" : `${progress.streakDays} day${progress.streakDays === 1 ? "" : "s"}` },
+        { label: "Day streak", value: `${localStreakDays(progress.streakDays)} day${localStreakDays(progress.streakDays) === 1 ? "" : "s"}` },
       ].map((item) => <SectionCard key={item.label} className="p-4 sm:p-5"><p className="text-xs font-semibold text-muted">{item.label}</p><p className="mt-3 text-2xl font-extrabold text-ink">{item.value}</p><p className="mt-1 text-[11px] text-muted">Calculated from saved activity</p></SectionCard>)}
     </div>}
     {progress?.recommendedNext && !activeTopicId && <SectionCard className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
