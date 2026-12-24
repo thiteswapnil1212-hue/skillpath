@@ -9,6 +9,7 @@ import { WhatsAppShareButton } from "@/components/teacher/whatsapp-share";
 import { LEARNING_MISSIONS, conceptTitle } from "@/data/learning";
 import {
   getOrCreateBrowserLearnerId,
+  isDemoSampleMastery,
   readCompletedMissions,
   readLocalMasteryRecord,
 } from "@/features/assessments/local-mastery-store";
@@ -33,12 +34,15 @@ export default function ParentReportPage() {
       ...attempts.map((attempt) => attempt.at.slice(0, 10)),
       ...daily.map((record) => record.dateKey),
     ]);
+    const record = readLocalMasteryRecord(learnerId);
     setReport(buildParentReport({
       completedMissionIds: readCompletedMissions(learnerId),
       missionsTotal: LEARNING_MISSIONS.length,
       attempts,
       dailyRecords: daily,
-      mastery: readLocalMasteryRecord(learnerId).mastery,
+      // Demo sample estimates are not this learner's practice.
+      mastery: isDemoSampleMastery(record.mastery) ? [] : record.mastery,
+      hasAssessmentRecord: Boolean(record.assessmentResult),
       streakDays: calculateStreakDays([...activeDays]),
     }));
   }, []);
@@ -65,10 +69,10 @@ export default function ParentReportPage() {
         <p role="status" className="text-sm text-muted">Report ban rahi hai…</p>
       ) : !report.hasAnyRecord ? (
         <SectionCard>
-          <h2 className="text-lg font-bold text-ink">Abhi koi record nahi hai</h2>
+          <h2 className="text-lg font-bold text-ink">Abhi practice shuru nahi hui</h2>
           <p className="mt-2 text-sm leading-6 text-muted">
+            Abhi practice shuru nahi hui — pehla mission karo, report yahi banegi.
             Is browser me abhi practice ka koi record nahi mila, isliye report khaali hai — hum number nahi banate.
-            Pehle ek mission ya check-in karo, phir ye report khud bhar jayegi.
           </p>
           <Link href="/arena" className="mt-4 inline-block rounded-lg bg-brand px-4 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark">
             Pehla mission shuru karo
