@@ -11,6 +11,8 @@ import {
   type ClassAnnouncement,
 } from "@/features/classes/announcements";
 import type { ApiResponse } from "@/types/api";
+import { WhatsAppShareButton } from "@/components/teacher/whatsapp-share";
+import { announcementShareText } from "@/features/growth/helpers";
 
 export function AnnouncementsPanel() {
   const [announcements, setAnnouncements] = useState<ClassAnnouncement[]>([]);
@@ -61,7 +63,7 @@ export function AnnouncementsPanel() {
         <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><Megaphone size={18} /></span>
         <div>
           <h2 className="text-lg font-bold text-ink">Class announcements</h2>
-          <p className="mt-1 text-xs leading-5 text-muted">Post a note for your class — a deadline reminder, what to revise, where to meet. Saved on this device for now; it reaches every student once the database is connected.</p>
+          <p className="mt-1 text-xs leading-5 text-muted">Post a note for your class — a deadline reminder, what to revise, where to meet. Saved on this device for now; use Share on WhatsApp to send it to your class group yourself (SkillPath never sends it).</p>
         </div>
       </div>
       <form onSubmit={post} className="mt-4 space-y-3">
@@ -93,7 +95,10 @@ export function AnnouncementsPanel() {
                 <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-white/75">{item.body}</p>
                 <p className="mt-1 text-[11px] text-muted">{item.className ?? "All my classes"} · {new Date(item.createdAt).toLocaleString()}</p>
               </div>
-              <button type="button" aria-label={`Delete announcement ${item.title}`} onClick={() => remove(item.id)} className="rounded-lg border border-[var(--line)] p-2.5 text-white/60 hover:border-[#b35c53] hover:text-[#ffb3aa]"><Trash2 size={13} /></button>
+              <div className="flex shrink-0 flex-col items-end gap-2">
+                <WhatsAppShareButton text={announcementShareText(item.title, item.body)} />
+                <button type="button" aria-label={`Delete announcement ${item.title}`} onClick={() => remove(item.id)} className="rounded-lg border border-[var(--line)] p-2.5 text-white/60 hover:border-[#b35c53] hover:text-[#ffb3aa]"><Trash2 size={13} /></button>
+              </div>
             </li>
           ))}
         </ul>
