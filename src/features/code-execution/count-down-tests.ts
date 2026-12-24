@@ -86,12 +86,12 @@ export function parseCountDownTestOutput(output: string): CountDownTestResult | 
   const resultLine = output
     .split(/\r?\n/)
     .reverse()
-    .find((line) => line.startsWith(RESULT_MARKER));
+    .find((line) => line.includes(RESULT_MARKER));
   if (!resultLine) return null;
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(resultLine.slice(RESULT_MARKER.length)) as unknown;
+    parsed = JSON.parse(resultLine.slice(resultLine.indexOf(RESULT_MARKER) + RESULT_MARKER.length)) as unknown;
   } catch {
     return null;
   }
