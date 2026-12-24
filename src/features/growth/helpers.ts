@@ -197,6 +197,8 @@ export function buildParentReport(input: {
   attempts: readonly { at: string }[];
   dailyRecords: readonly DailyRecord[];
   mastery: readonly { conceptId: string; probability: number }[];
+  /** A completed check-in is real practice even with zero missions. */
+  hasAssessmentRecord?: boolean;
   streakDays: number;
   now?: Date;
 }): ParentReportData {
@@ -210,9 +212,17 @@ export function buildParentReport(input: {
   for (const record of input.dailyRecords) {
     if (new Date(record.completedAt).getTime() >= weekAgo) activeDays.add(record.dateKey);
   }
-  const estimates = input.mastery
-    .map((item) => ({ conceptId: item.conceptId, percent: Math.round(item.probability * 100) }))
-    .sort((a, b) => b.percent - a.percent);
+  // Mastery alone is NOT a record: demo/sample estimates must never
+  // produce a "real practice" report. Only actual practice counts.
+  const hasAnyRecord = input.completedMissionIds.length > 0
+    || input.attempts.length > 0
+    || input.dailyRecords.length > 0
+    || input.hasAssessmentRecord === true;
+  const estimates = hasAnyRecord
+    ? input.mastery
+      .map((item) => ({ conceptId: item.conceptId, percent: Math.round(item.probability * 100) }))
+      .sort((a, b) => b.percent - a.percent)
+    : [];
   return {
     missionsCompleted: input.completedMissionIds.length,
     missionsTotal: input.missionsTotal,
@@ -222,7 +232,7 @@ export function buildParentReport(input: {
     strongestConcept: estimates[0]?.conceptId ?? null,
     nextFocusConcept: estimates.length > 1 ? estimates[estimates.length - 1].conceptId : null,
     masteryEstimates: estimates,
-    hasAnyRecord: input.completedMissionIds.length > 0 || input.attempts.length > 0 || estimates.length > 0,
+    hasAnyRecord,
   };
 }
 
