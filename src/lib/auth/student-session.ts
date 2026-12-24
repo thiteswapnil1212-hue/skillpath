@@ -41,6 +41,13 @@ export async function getStudentSession(): Promise<StudentSession | null> {
   return { id, email: "demo-student", mode: "demo" };
 }
 
+/** Existing demo id from cookie, so Try demo never mints a new identity. */
+export async function getExistingDemoStudentId(): Promise<string | null> {
+  const cookieStore = await cookies();
+  const id = cookieStore.get(DEMO_STUDENT_COOKIE)?.value;
+  return id && studentIdPattern.test(id) ? id : null;
+}
+
 export async function setDemoStudentSession(id: string): Promise<void> {
   const cookieStore = await cookies();
   const options = {
