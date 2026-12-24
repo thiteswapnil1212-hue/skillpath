@@ -26,7 +26,7 @@ export function SplitReveal({
         animate="visible"
         variants={{
           hidden: {},
-          visible: { transition: { delayChildren: reduceMotion ? 0 : delay, staggerChildren: reduceMotion ? 0 : 0.075 } },
+          visible: { transition: { delayChildren: reduceMotion ? 0 : delay, staggerChildren: reduceMotion ? 0 : 0.03 } },
         }}
         aria-hidden="true"
       >
@@ -35,11 +35,10 @@ export function SplitReveal({
             <motion.span
               className="inline-block"
               variants={{
-                hidden: { opacity: 0, y: 16, filter: "blur(8px)" },
+                hidden: { opacity: 0, y: 8 },
                 visible: {
                   opacity: 1,
                   y: 0,
-                  filter: "blur(0px)",
                   transition: { type: "spring", stiffness: 120, damping: 20 },
                 },
               }}
