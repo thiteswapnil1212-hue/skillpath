@@ -18,7 +18,7 @@ import { calculateStreakDays } from "@/features/teacher-analytics/summary";
 import { buildParentReport, readDailyRecords, type ParentReportData } from "@/features/growth/helpers";
 
 /**
- * Weekly parent report (Hindi + English) from real records in this
+ * Weekly parent report from real records in this
  * browser only. No grades are invented — mastery is labelled an estimate
  * and a fresh browser shows an honest empty state. Share opens WhatsApp
  * with the text ready; the sender presses send themselves.
@@ -49,33 +49,33 @@ export default function ParentReportPage() {
 
   const shareText = report && report.hasAnyRecord
     ? [
-        "SkillPath weekly report / Hafte ki report",
+        "SkillPath weekly report",
         `Missions complete: ${report.missionsCompleted}/${report.missionsTotal}`,
-        `Is hafte active din: ${report.activeDaysThisWeek} · Streak: ${report.streakDays} din`,
-        report.strongestConcept ? `Sabse strong topic (estimate): ${conceptTitle(report.strongestConcept)}` : "",
-        report.nextFocusConcept ? `Agla focus: ${conceptTitle(report.nextFocusConcept)}` : "",
-        "Ye mastery ek estimate hai, exam marks nahi.",
+        `Active days this week: ${report.activeDaysThisWeek} · Streak: ${report.streakDays} days`,
+        report.strongestConcept ? `Strongest topic (estimate): ${conceptTitle(report.strongestConcept)}` : "",
+        report.nextFocusConcept ? `Next focus: ${conceptTitle(report.nextFocusConcept)}` : "",
+        "Mastery is an estimate, not exam marks.",
       ].filter(Boolean).join("\n")
     : "";
 
   return (
     <PageLayout>
       <PageIntro
-        eyebrow="Parent report · Mata-pita ke liye"
-        title="Is hafte ki progress."
-        description="Simple weekly report from real practice records in this browser. Mastery is an estimate, not exam marks. / Ye report asal practice record se bani hai; mastery ek estimate hai, exam ke marks nahi."
+        eyebrow="Parent report"
+        title="This week's progress."
+        description="Simple weekly report from real practice records in this browser. Mastery is an estimate, not exam marks."
       />
       {!report ? (
-        <p role="status" className="text-sm text-muted">Report ban rahi hai…</p>
+        <p role="status" className="text-sm text-muted">Building your report…</p>
       ) : !report.hasAnyRecord ? (
         <SectionCard>
-          <h2 className="text-lg font-bold text-ink">Abhi practice shuru nahi hui</h2>
+          <h2 className="text-lg font-bold text-ink">Practice has not started yet</h2>
           <p className="mt-2 text-sm leading-6 text-muted">
-            Abhi practice shuru nahi hui — pehla mission karo, report yahi banegi.
-            Is browser me abhi practice ka koi record nahi mila, isliye report khaali hai — hum number nahi banate.
+            Practice has not started yet — do your first mission and the report will appear here.
+            No practice record was found in this browser, so the report is empty — we do not invent numbers.
           </p>
           <Link href="/arena" className="mt-4 inline-block rounded-lg bg-brand px-4 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark">
-            Pehla mission shuru karo
+            Start your first mission
           </Link>
         </SectionCard>
       ) : (
@@ -84,9 +84,9 @@ export default function ParentReportPage() {
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {[
                 { label: "Missions complete", value: `${report.missionsCompleted}/${report.missionsTotal}` },
-                { label: "Is hafte active din", value: String(report.activeDaysThisWeek) },
-                { label: "Streak (din)", value: String(report.streakDays) },
-                { label: "Is hafte submits", value: String(report.attemptsThisWeek) },
+                { label: "Active days this week", value: String(report.activeDaysThisWeek) },
+                { label: "Streak (days)", value: String(report.streakDays) },
+                { label: "Submits this week", value: String(report.attemptsThisWeek) },
               ].map((item) => (
                 <div key={item.label} className="rounded-xl border border-[var(--line)] bg-black/20 p-4 text-center">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-muted">{item.label}</p>
@@ -96,12 +96,12 @@ export default function ParentReportPage() {
             </div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <p className="rounded-xl border border-[#35543a] bg-[#14231a] px-4 py-3 text-sm leading-6 text-[#a9d9ad]">
-                Sabse strong topic (estimate): <strong>{report.strongestConcept ? conceptTitle(report.strongestConcept) : "—"}</strong>
+                Strongest topic (estimate): <strong>{report.strongestConcept ? conceptTitle(report.strongestConcept) : "—"}</strong>
               </p>
               <p className="rounded-xl border border-[#6b5527] bg-[#29200f] px-4 py-3 text-sm leading-6 text-[#e8bd64]">
-                Agla focus: <strong>{report.nextFocusConcept ? conceptTitle(report.nextFocusConcept) : "—"}</strong>
+                Next focus: <strong>{report.nextFocusConcept ? conceptTitle(report.nextFocusConcept) : "—"}</strong>
                 {report.nextFocusConcept && (
-                  <> · <Link href={`/learn/${report.nextFocusConcept}`} className="font-bold underline">notes kholo</Link></>
+                  <> · <Link href={`/learn/${report.nextFocusConcept}`} className="font-bold underline">open notes</Link></>
                 )}
               </p>
             </div>
@@ -109,9 +109,9 @@ export default function ParentReportPage() {
 
           <SectionCard>
             <h2 className="text-lg font-bold text-ink">Topic-wise mastery estimate</h2>
-            <p className="mt-1 text-xs text-muted">Ye estimate practice jawabon se banta hai — exam marks nahi hai.</p>
+            <p className="mt-1 text-xs text-muted">This estimate comes from practice answers — it is not exam marks.</p>
             {report.masteryEstimates.length === 0 ? (
-              <p className="mt-4 text-sm text-muted">Abhi kisi topic ka estimate nahi hai.</p>
+              <p className="mt-4 text-sm text-muted">No topic estimate yet.</p>
             ) : (
               <div className="mt-4 space-y-3">
                 {report.masteryEstimates.map((item) => (
@@ -128,13 +128,13 @@ export default function ParentReportPage() {
               </div>
             )}
             <div className="mt-6 flex flex-wrap gap-2 print:hidden">
-              <WhatsAppShareButton text={shareText} label="WhatsApp par bhejo" />
+              <WhatsAppShareButton text={shareText} label="Send on WhatsApp" />
               <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-white/75 hover:border-brand">
                 <Printer size={13} aria-hidden="true" /> Print / PDF
               </button>
             </div>
             <p className="mt-3 text-[11px] leading-5 text-muted print:hidden">
-              WhatsApp button message taiyaar karke kholta hai — bhejna aapko khud padega, SkillPath kuch nahi bhejta.
+              The WhatsApp button opens with the message ready — you press send yourself; SkillPath sends nothing.
             </p>
           </SectionCard>
         </div>
