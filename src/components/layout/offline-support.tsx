@@ -30,7 +30,7 @@ export function OfflineSupport() {
   return (
     <p role="status" className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-[#29200f] px-4 py-2 text-center text-xs font-semibold text-[#e8bd64]">
       <WifiOff size={13} aria-hidden="true" />
-      Offline mode — pehle khule hue pages cache se chal rahe hain. Naya data internet aane par milega.
+      Offline mode — pages you opened before are running from cache. New data will load when the internet returns.
     </p>
   );
 }
