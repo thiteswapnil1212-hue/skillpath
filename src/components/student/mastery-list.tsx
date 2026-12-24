@@ -7,20 +7,13 @@ import { ArrowRight, Clock3, Sparkles } from "lucide-react";
 import { CONCEPT_GRAPH, recommendNextMission } from "@/features/adaptive-learning";
 import { LEARNING_MISSIONS, ARENA_MISSION_DETAILS, conceptTitle } from "@/data/learning";
 import { LEARNING_CONFIG } from "@/config/learning";
-import { readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { DEMO_SAMPLE_MASTERY, isDemoSampleMastery, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import { SectionCard } from "@/components/ui/section-card";
 import type { ConceptId, ConceptMastery } from "@/types/domain";
 
-// Sample progress for the demo learner, seeded into this browser only when
-// the demo workspace has no saved mastery yet. Never written for real learners.
-const DEMO_LEARNER_MASTERY: ConceptMastery[] = [
-  { conceptId: "variables", probability: 0.85, updatedAt: "2026-12-09T00:00:00.000Z" },
-  { conceptId: "conditionals", probability: 0.68, updatedAt: "2026-12-09T00:00:00.000Z" },
-  { conceptId: "loops", probability: 0.72, updatedAt: "2026-12-09T00:00:00.000Z" },
-  { conceptId: "arrays", probability: 0.58, updatedAt: "2026-12-09T00:00:00.000Z" },
-  { conceptId: "functions", probability: 0.42, updatedAt: "2026-12-09T00:00:00.000Z" },
-  { conceptId: "array-iteration", probability: 0.3, updatedAt: "2026-12-09T00:00:00.000Z" },
-];
+// Demo sample progress is shown in memory only, clearly labelled, and
+// never persisted into the local mastery record — otherwise it leaks
+// into the parent report / CSV export as if it were real practice.
 
 export function MasteryList({ learnerId, demoMode = false }: { learnerId: string; demoMode?: boolean }) {
   const [mastery, setMastery] = useState<ConceptMastery[]>([]);
@@ -29,9 +22,8 @@ export function MasteryList({ learnerId, demoMode = false }: { learnerId: string
     const timer = window.setTimeout(() => {
       try {
         const record = readLocalMasteryRecord(learnerId);
-        if (demoMode && record.mastery.length === 0) {
-          writeLocalMasteryRecord(learnerId, { mastery: DEMO_LEARNER_MASTERY });
-          setMastery(DEMO_LEARNER_MASTERY);
+        if (demoMode && (record.mastery.length === 0 || isDemoSampleMastery(record.mastery))) {
+          setMastery(DEMO_SAMPLE_MASTERY);
         } else {
           setMastery(record.mastery);
         }
