@@ -5,18 +5,31 @@ import { assertLocalPersistenceAllowed, PersistenceConfigurationError } from "@/
 afterEach(() => vi.unstubAllEnvs());
 
 describe("production persistence guard", () => {
-  it("allows the intentional student demo fallback when Supabase is not configured", async () => {
+  it("allows the intentional student demo fallback when Neon is not configured", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
 
     await expect(getLearnerMastery(crypto.randomUUID())).resolves.toBeNull();
   });
 
-  it("rejects local persistence when Supabase is configured but unavailable to the request", async () => {
+  it("treats partial Neon configuration as unconfigured demo", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-anon-key");
+    vi.stubEnv("DATABASE_URL", "postgresql://example.invalid/skillpath");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
+
+    await expect(getLearnerMastery(crypto.randomUUID())).resolves.toBeNull();
+  });
+
+  it("rejects local persistence when Neon is configured but unavailable to the request", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DATABASE_URL", "postgresql://example.invalid/skillpath");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "https://example.invalid/auth");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "test-cookie-secret-test-cookie-secret");
+    vi.stubEnv("STUDENT_DEMO_MODE", "false");
+    vi.stubEnv("TEACHER_DEMO_MODE", "false");
 
     expect(() => assertLocalPersistenceAllowed("Learner mastery")).toThrowError(PersistenceConfigurationError);
   });
