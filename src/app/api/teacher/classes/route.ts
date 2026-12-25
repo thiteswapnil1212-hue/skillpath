@@ -15,7 +15,7 @@ export async function GET(): Promise<Response> {
   try {
     const classes = await listTeacherClasses();
     if (classes === null) {
-      return Response.json(apiFailure("SUPABASE_NOT_CONFIGURED", "Classes are not available right now. Try again later."), { status: 503 });
+      return Response.json(apiFailure("DATABASE_NOT_CONFIGURED", "Classes are not available right now. Try again later."), { status: 503 });
     }
     return Response.json(apiSuccess({ classes }));
   } catch (error) {
@@ -41,7 +41,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const created = await createClass(parsed.data.name);
     if (!created) {
-      return Response.json(apiFailure("SUPABASE_NOT_CONFIGURED", "Classes are not available right now. Try again later."), { status: 503 });
+      return Response.json(apiFailure("DATABASE_NOT_CONFIGURED", "Classes are not available right now. Try again later."), { status: 503 });
     }
     return Response.json(apiSuccess({ class: created }), { status: 201 });
   } catch (error) {
