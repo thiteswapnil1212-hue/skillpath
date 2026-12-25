@@ -24,7 +24,7 @@ export function AttemptHistory({ missionId, learnerId: initialLearnerId }: { mis
 
   return (
     <section aria-label="Your past submits for this mission" className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
-      <h2 className="text-sm font-bold text-ink">Your past submits in this browser{attempts.length >= 50 ? " (latest 50)" : ""}</h2>
+      <h2 className="text-sm font-bold text-ink">Your past submits{attempts.length >= 50 ? " (latest 50)" : ""}</h2>
       <ul className="mt-3 space-y-2">
         {attempts.map((attempt, index) => (
           <li key={`${attempt.at}-${index}`} className="flex flex-wrap items-baseline justify-between gap-2 text-xs leading-5 text-muted">
