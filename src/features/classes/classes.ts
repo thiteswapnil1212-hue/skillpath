@@ -1,16 +1,19 @@
-import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
+import { dbQuery, isNeonConfigured } from "@/lib/neon/server";
 import { getTeacherSession } from "@/lib/auth/teacher-session";
 import { getStudentSession } from "@/lib/auth/student-session";
 
 /**
- * Class and roster helpers. Classes live only in Supabase (members are
- * auth.users ids) — there is no local-file fallback, so every function
- * returns null when Supabase is not configured and callers answer 503.
+ * Class and roster helpers. Classes live only in Neon (members are Neon
+ * Auth user ids) — there is no local-file fallback, so every function
+ * returns null when Neon is not configured and callers answer 503.
+ * Demo sessions never read or write class rows.
  *
- * Column names match migration 20261210000000_phase2_classes_analytics.sql:
- * classes.owner_id, class_members.learner_id, quiz_sets.owner_id.
+ * Every query is scoped by the verified session user id with bound
+ * parameters; these predicates replace the old row-level security
+ * policies (teacher owns class, member reads own classes, only the
+ * assignment owner retargets it to their own classes).
  * Member emails are NOT stored on class_members — they are read from
- * public.student_profiles (id = auth.users id).
+ * public.student_profiles (id = Neon Auth user id).
  */
 
 export interface ClassRow {
@@ -58,66 +61,64 @@ function toClassRow(row: Record<string, unknown>): ClassRow {
   };
 }
 
-/** The signed-in teacher's classes, newest first. Null when Supabase is down. */
+const CLASS_COLUMNS = "id, name, invite_code, owner_id, created_at";
+
+/** The signed-in teacher's classes, newest first. Null when Neon is down. */
 export async function listTeacherClasses(): Promise<ClassRow[] | null> {
   const session = await getTeacherSession();
   if (!session || session.mode !== "authenticated") return null;
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) return null;
-  const { data, error } = await supabase
-    .from("classes")
-    .select("id, name, invite_code, owner_id, created_at")
-    .eq("owner_id", session.id)
-    .order("created_at", { ascending: false });
-  if (error) throw new Error(`Could not list classes: ${error.message}`);
-  return (data ?? []).map((row) => toClassRow(row as Record<string, unknown>));
+  if (!isNeonConfigured()) return null;
+  const rows = await dbQuery<Record<string, unknown>>(
+    `select ${CLASS_COLUMNS} from public.classes
+     where owner_id = $1
+     order by created_at desc`,
+    [session.id],
+  );
+  return (rows ?? []).map(toClassRow);
 }
 
 /** Creates a class owned by the signed-in teacher. */
 export async function createClass(name: string): Promise<ClassRow | null> {
   const session = await getTeacherSession();
   if (!session || session.mode !== "authenticated") return null;
-  const admin = createSupabaseAdminClient();
-  if (!admin) return null;
+  if (!isNeonConfigured()) return null;
   const trimmed = name.trim();
   if (!trimmed || trimmed.length > 80) throw new TypeError("Class name must be 1-80 characters.");
   // Retry on the rare invite-code collision (unique index on invite_code).
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const { data, error } = await admin
-      .from("classes")
-      .insert({ name: trimmed, invite_code: generateInviteCode(), owner_id: session.id })
-      .select("id, name, invite_code, owner_id, created_at")
-      .single();
-    if (!error && data) return toClassRow(data as Record<string, unknown>);
-    if (!error || !/duplicate|unique/i.test(error.message)) {
-      throw new Error(`Could not create class: ${error?.message ?? "unknown error"}`);
+    try {
+      const rows = await dbQuery<Record<string, unknown>>(
+        `insert into public.classes (name, invite_code, owner_id)
+         values ($1, $2, $3)
+         returning ${CLASS_COLUMNS}`,
+        [trimmed, generateInviteCode(), session.id],
+      );
+      if (rows?.[0]) return toClassRow(rows[0]);
+      throw new Error("Could not create class: unknown error");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (!/duplicate|unique/i.test(message)) {
+        throw new Error(`Could not create class: ${message || "unknown error"}`);
+      }
     }
   }
   throw new Error("Could not create class: invite code collision, try again.");
 }
 
-/** The signed-in student's classes, newest first. Null when Supabase is down. */
+/** The signed-in student's classes, newest first. Null when Neon is down. */
 export async function listStudentClasses(): Promise<ClassRow[] | null> {
   const session = await getStudentSession();
   if (!session || session.mode !== "authenticated") return null;
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) return null;
-  const { data, error } = await supabase
-    .from("class_members")
-    .select("classes(id, name, invite_code, owner_id, created_at)")
-    .eq("learner_id", session.id)
-    .order("joined_at", { ascending: false });
-  if (error) throw new Error(`Could not list your classes: ${error.message}`);
-  return (data ?? [])
-    .map((row) => {
-      // Supabase types the joined relation as an array; at runtime a
-      // many-to-one join returns a single object (or null). Accept both.
-      const joined: unknown = row.classes;
-      const record = Array.isArray(joined) ? joined[0] : joined;
-      return record && typeof record === "object" ? (record as Record<string, unknown>) : null;
-    })
-    .filter((row): row is Record<string, unknown> => row !== null)
-    .map(toClassRow);
+  if (!isNeonConfigured()) return null;
+  const rows = await dbQuery<Record<string, unknown>>(
+    `select c.id, c.name, c.invite_code, c.owner_id, c.created_at
+     from public.class_members cm
+     join public.classes c on c.id = cm.class_id
+     where cm.learner_id = $1
+     order by cm.joined_at desc`,
+    [session.id],
+  );
+  return (rows ?? []).map(toClassRow);
 }
 
 /** Joins the signed-in student to the class with this invite code. */
@@ -126,61 +127,44 @@ export async function joinClassByInviteCode(inviteCode: string): Promise<ClassRo
   if (!session || session.mode !== "authenticated") return null;
   const code = inviteCode.trim().toUpperCase();
   if (!isInviteCode(code)) throw new TypeError("Enter the invite code exactly as shown, e.g. K7Q2-M9XD.");
-  const admin = createSupabaseAdminClient();
-  if (!admin) return null;
-  const { data: classRow, error: classError } = await admin
-    .from("classes")
-    .select("id, name, invite_code, owner_id, created_at")
-    .eq("invite_code", code)
-    .maybeSingle();
-  if (classError) throw new Error(`Could not join class: ${classError.message}`);
-  if (!classRow) return null;
-  const { error } = await admin.from("class_members").upsert(
-    { class_id: classRow.id, learner_id: session.id },
-    { onConflict: "class_id,learner_id", ignoreDuplicates: true },
+  if (!isNeonConfigured()) return null;
+  const rows = await dbQuery<Record<string, unknown>>(
+    `select ${CLASS_COLUMNS} from public.classes where invite_code = $1`,
+    [code],
   );
-  if (error) throw new Error(`Could not join class: ${error.message}`);
-  return toClassRow(classRow as Record<string, unknown>);
+  const classRow = rows?.[0];
+  if (!classRow) return null;
+  await dbQuery(
+    `insert into public.class_members (class_id, learner_id)
+     values ($1, $2)
+     on conflict (class_id, learner_id) do nothing`,
+    [String(classRow.id), session.id],
+  );
+  return toClassRow(classRow);
 }
 
-/** Members of a class the signed-in teacher owns. Null when Supabase is down. */
+/** Members of a class the signed-in teacher owns. Null when Neon is down. */
 export async function listClassMembers(classId: string): Promise<ClassMemberRow[] | null> {
   const session = await getTeacherSession();
   if (!session || session.mode !== "authenticated") return null;
-  const admin = createSupabaseAdminClient();
-  if (!admin) return null;
-  const { data: owned, error: ownedError } = await admin
-    .from("classes").select("id").eq("id", classId).eq("owner_id", session.id).maybeSingle();
-  if (ownedError) throw new Error(`Could not list members: ${ownedError.message}`);
-  if (!owned) return null;
-  const { data, error } = await admin
-    .from("class_members")
-    .select("class_id, learner_id, joined_at")
-    .eq("class_id", classId)
-    .order("joined_at", { ascending: true });
-  if (error) throw new Error(`Could not list members: ${error.message}`);
-  const rows = (data ?? []) as Record<string, unknown>[];
-  // Member emails live in student_profiles (id = auth.users id), not on
-  // class_members. Look them up best-effort with the admin client (which
-  // bypasses RLS); a missing profile shows as null and the UI falls back
-  // to the learner id.
-  const emailByLearnerId = new Map<string, string>();
-  const learnerIds = [...new Set(rows.map((row) => String(row.learner_id)))];
-  if (learnerIds.length > 0) {
-    const { data: profiles, error: profileError } = await admin
-      .from("student_profiles")
-      .select("id, email")
-      .in("id", learnerIds);
-    if (!profileError) {
-      for (const profile of (profiles ?? []) as Record<string, unknown>[]) {
-        emailByLearnerId.set(String(profile.id), String(profile.email));
-      }
-    }
-  }
-  return rows.map((row) => ({
+  if (!isNeonConfigured()) return null;
+  const owned = await dbQuery<Record<string, unknown>>(
+    "select id from public.classes where id = $1 and owner_id = $2",
+    [classId, session.id],
+  );
+  if (!owned?.[0]) return null;
+  const rows = await dbQuery<Record<string, unknown>>(
+    `select cm.class_id, cm.learner_id, cm.joined_at, profile.email as learner_email
+     from public.class_members cm
+     left join public.student_profiles profile on profile.id = cm.learner_id
+     where cm.class_id = $1
+     order by cm.joined_at asc`,
+    [classId],
+  );
+  return (rows ?? []).map((row) => ({
     classId: String(row.class_id),
     learnerId: String(row.learner_id),
-    learnerEmail: emailByLearnerId.get(String(row.learner_id)) ?? null,
+    learnerEmail: typeof row.learner_email === "string" ? row.learner_email : null,
     joinedAt: String(row.joined_at),
   }));
 }
@@ -189,34 +173,52 @@ export async function listClassMembers(classId: string): Promise<ClassMemberRow[
 export async function setQuizSetClasses(quizSetId: string, classIds: string[]): Promise<void> {
   const session = await getTeacherSession();
   if (!session || session.mode !== "authenticated") throw new Error("Sign in as a teacher first.");
-  const admin = createSupabaseAdminClient();
-  if (!admin) throw new Error("Classes need Supabase. Configure it first.");
-  // Only the assignment's owner may retarget it.
-  const { data: owned, error: ownedError } = await admin
-    .from("quiz_sets").select("id").eq("id", quizSetId).eq("owner_id", session.id).maybeSingle();
-  if (ownedError) throw new Error(`Could not retarget assignment: ${ownedError.message}`);
-  if (!owned) throw new Error("Assignment not found.");
-  // Only the teacher's own classes may be targeted.
-  const { data: classes, error: classesError } = await admin
-    .from("classes").select("id").eq("owner_id", session.id);
-  if (classesError) throw new Error(`Could not retarget assignment: ${classesError.message}`);
-  const ownIds = new Set((classes ?? []).map((row) => String(row.id)));
+  if (!isNeonConfigured()) throw new Error("Classes need Neon. Configure it first.");
+  // Only the assignment's owner may retarget it, and only to their own
+  // classes; both checks are predicates on the writes themselves.
+  const owned = await dbQuery<Record<string, unknown>>(
+    "select id from public.quiz_sets where id = $1 and owner_id = $2",
+    [quizSetId, session.id],
+  );
+  if (!owned?.[0]) throw new Error("Assignment not found.");
+  const ownRows = await dbQuery<Record<string, unknown>>(
+    "select id from public.classes where owner_id = $1",
+    [session.id],
+  );
+  const ownIds = new Set((ownRows ?? []).map((row) => String(row.id)));
   const targets = [...new Set(classIds)].filter((classId) => ownIds.has(classId));
-  const { error: deleteError } = await admin.from("quiz_set_classes").delete().eq("quiz_set_id", quizSetId);
-  if (deleteError) throw new Error(`Could not retarget assignment: ${deleteError.message}`);
+  await dbQuery("delete from public.quiz_set_classes where quiz_set_id = $1", [quizSetId]);
   if (targets.length === 0) return;
-  const { error: insertError } = await admin
-    .from("quiz_set_classes")
-    .insert(targets.map((classId) => ({ quiz_set_id: quizSetId, class_id: classId })));
-  if (insertError) throw new Error(`Could not retarget assignment: ${insertError.message}`);
+  const values = targets.map((_, index) => `($1, $${index + 2})`).join(", ");
+  await dbQuery(
+    `insert into public.quiz_set_classes (quiz_set_id, class_id) values ${values}
+     on conflict (quiz_set_id, class_id) do nothing`,
+    [quizSetId, ...targets],
+  );
+}
+
+/**
+ * Class ids for many assignments in one query (empty list = published to
+ * everyone). Replaces the old one-query-per-assignment lookup.
+ */
+export async function getQuizSetClassIdsMap(quizSetIds: string[]): Promise<Map<string, string[]>> {
+  const byQuizSet = new Map<string, string[]>(quizSetIds.map((id) => [id, []]));
+  if (quizSetIds.length === 0 || !isNeonConfigured()) return byQuizSet;
+  const placeholders = quizSetIds.map((_, index) => `$${index + 1}`).join(", ");
+  const rows = await dbQuery<Record<string, unknown>>(
+    `select quiz_set_id, class_id from public.quiz_set_classes
+     where quiz_set_id in (${placeholders})`,
+    quizSetIds,
+  );
+  for (const row of rows ?? []) {
+    const list = byQuizSet.get(String(row.quiz_set_id));
+    if (list) list.push(String(row.class_id));
+  }
+  return byQuizSet;
 }
 
 /** Class ids an assignment is assigned to (empty = published to everyone). */
 export async function getQuizSetClassIds(quizSetId: string): Promise<string[]> {
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) return [];
-  const { data, error } = await supabase
-    .from("quiz_set_classes").select("class_id").eq("quiz_set_id", quizSetId);
-  if (error) throw new Error(`Could not read assignment classes: ${error.message}`);
-  return (data ?? []).map((row) => String(row.class_id));
+  const byQuizSet = await getQuizSetClassIdsMap([quizSetId]);
+  return byQuizSet.get(quizSetId) ?? [];
 }
