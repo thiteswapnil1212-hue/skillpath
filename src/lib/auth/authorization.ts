@@ -6,21 +6,18 @@ export function parseAppRole(value: unknown): AppRole | null {
 }
 
 /**
- * Role authority (F60): `app_metadata` is writable only by the Supabase
- * service role / admin API, so a role stored there is trusted — including
- * "teacher". `user_metadata` is editable by the user themselves, so it is
- * only ever trusted for "student" (the safe default a first signup gets);
- * a self-asserted "teacher" there is ignored. Granting teacher therefore
- * requires an admin step that sets app_metadata.role = "teacher" (Supabase
- * dashboard or service-role update) — see .env.example. Until that step
- * runs, teacher signups land in the student workspace, never the teacher
- * one. Demo sessions do not pass through here and are unaffected.
+ * Role authority: the granted role lives on the account's student_profiles
+ * row in Neon and is read per session (see src/lib/auth/session.ts). The
+ * app only ever writes role = "student" (plus requested_role for a teacher
+ * signup); granting "teacher" is an admin SQL update documented in
+ * docs/SETUP.md, so a self-asserted teacher request is never trusted.
+ * Until that grant runs, teacher signups land in the student workspace
+ * with a pending message, never the teacher one. Demo sessions do not
+ * pass through here and are unaffected.
  */
-export function resolveAppRole(user: {
-  app_metadata?: Record<string, unknown> | null;
-  user_metadata?: Record<string, unknown> | null;
-}): AppRole | null {
-  const granted = parseAppRole(user.app_metadata?.role);
-  if (granted) return granted;
-  return parseAppRole(user.user_metadata?.role) === "student" ? "student" : null;
+export function resolveProfileRole(profile: {
+  role?: unknown;
+  requested_role?: unknown;
+} | null | undefined): AppRole {
+  return parseAppRole(profile?.role) ?? "student";
 }
