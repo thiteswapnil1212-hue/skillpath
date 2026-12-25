@@ -28,7 +28,7 @@ export function CodeCheck({ source, language, functionName }: { source: string; 
       ) : (
         <p role="status" className="mt-2 flex items-center gap-1.5 text-xs leading-5 text-white/55">
           <CheckCircle2 size={13} className="shrink-0 text-[#9ae0c8]" />
-          No common mistakes spotted in your code right now. This check runs locally and only looks for a few known patterns — passing hidden tests is still the real proof.
+          No common mistakes spotted. Passing the hidden tests is the real proof.
         </p>
       )}
     </section>
