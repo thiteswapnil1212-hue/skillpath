@@ -34,8 +34,8 @@ const TERMS: GlossaryTerm[] = [
   { term: "Syntax error", definition: "The code breaks the language's grammar, so it cannot run at all.", simple: "Written wrong, so the code cannot run at all." },
   { term: "Runtime error", definition: "The code starts running, then fails partway, like dividing by zero.", simple: "The code ran, then got stuck in the middle." },
   { term: "Edge case", definition: "An unusual input — empty, zero, negative — where code often breaks.", simple: "An unusual input where code often breaks." },
-  { term: "Hidden test", definition: "A check the arena runs on your code without showing the input.", simple: "A secret test — you cannot see the input." },
-  { term: "Mastery estimate", definition: "SkillPath's guess of how well you know a concept — an estimate, not exam marks.", simple: "A guess of how well you know it, not marks." },
+  { term: "Hidden test", definition: "A test you can't see, so your code must work for any input.", simple: "Your code must work for any input." },
+  { term: "Mastery", definition: "How well you know a concept, based on your practice.", simple: "How well you know it so far." },
 ];
 
 export default function GlossaryPage() {
