@@ -58,7 +58,7 @@ export function ReviewDue({ learnerId: initialLearnerId }: { learnerId?: string 
         <RotateCcw size={15} className="text-brand" /> Due for review
       </h2>
       <p className="mt-1 text-xs leading-5 text-muted">
-        You practised {due.length === 1 ? "this concept" : "these concepts"} before — a quick re-attempt now helps it stick. Passing moves the next review further out; the schedule lives only in this browser.
+        You practised {due.length === 1 ? "this concept" : "these concepts"} before — a quick re-attempt now helps it stick. Passing moves the next review further out.
       </p>
       <ul className="mt-3 flex flex-wrap gap-2">
         {due.map((record) => {
