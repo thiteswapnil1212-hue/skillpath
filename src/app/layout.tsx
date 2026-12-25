@@ -50,7 +50,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <Link href="/parent-report" className="hover:text-brand">Parent report</Link>
             <Link href="/teacher" className="hover:text-brand">Teacher</Link>
           </nav>
-          <p className="mx-auto mt-3 max-w-6xl">SkillPath — practice with direction. Mastery figures are estimates, not exam marks.</p>
+          <p className="mx-auto mt-3 max-w-6xl">SkillPath — practice with direction.</p>
         </footer>
       </body>
     </html>
