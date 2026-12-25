@@ -53,7 +53,7 @@ export default function PracticePage() {
       <PageIntro
         eyebrow="Custom practice"
         title="Practice only what you choose."
-        description="Pick concepts and a question count. Questions come from the real check-in bank, scored with explanations. Mastery is an estimate saved in this browser."
+        description="Pick concepts and a question count. Every answer comes with an explanation."
       />
       <SectionCard>
         <h2 className="text-base font-bold text-ink">1 · Choose concepts</h2>
@@ -137,7 +137,7 @@ export default function PracticePage() {
         <SectionCard className="mt-5">
           <h2 className="text-lg font-bold text-ink">You scored {result.score} of {result.total}</h2>
           <p className="mt-2 text-sm leading-6 text-muted">
-            Mastery estimates were updated in this browser. Read the explanations, then practise the idea in the arena.
+            Read the explanations, then practise the idea in the arena.
           </p>
           <div className="mt-5 space-y-3">
             {questions.map((question, index) => {
