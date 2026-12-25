@@ -52,9 +52,9 @@ export default function ParentReportPage() {
         "SkillPath weekly report",
         `Missions complete: ${report.missionsCompleted}/${report.missionsTotal}`,
         `Active days this week: ${report.activeDaysThisWeek} · Streak: ${report.streakDays} days`,
-        report.strongestConcept ? `Strongest topic (estimate): ${conceptTitle(report.strongestConcept)}` : "",
+        report.strongestConcept ? `Strongest topic: ${conceptTitle(report.strongestConcept)}` : "",
         report.nextFocusConcept ? `Next focus: ${conceptTitle(report.nextFocusConcept)}` : "",
-        "Mastery is an estimate, not exam marks.",
+        "Progress is estimated from practice answers.",
       ].filter(Boolean).join("\n")
     : "";
 
@@ -63,7 +63,7 @@ export default function ParentReportPage() {
       <PageIntro
         eyebrow="Parent report"
         title="This week's progress."
-        description="Simple weekly report from real practice records in this browser. Mastery is an estimate, not exam marks."
+        description="This week's practice, in one page."
       />
       {!report ? (
         <p role="status" className="text-sm text-muted">Building your report…</p>
@@ -71,8 +71,7 @@ export default function ParentReportPage() {
         <SectionCard>
           <h2 className="text-lg font-bold text-ink">Practice has not started yet</h2>
           <p className="mt-2 text-sm leading-6 text-muted">
-            Practice has not started yet — do your first mission and the report will appear here.
-            No practice record was found in this browser, so the report is empty — we do not invent numbers.
+            No practice yet this week — finish a mission and this report fills in.
           </p>
           <Link href="/arena" className="mt-4 inline-block rounded-lg bg-brand px-4 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark">
             Start your first mission
@@ -96,7 +95,7 @@ export default function ParentReportPage() {
             </div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <p className="rounded-xl border border-[#35543a] bg-[#14231a] px-4 py-3 text-sm leading-6 text-[#a9d9ad]">
-                Strongest topic (estimate): <strong>{report.strongestConcept ? conceptTitle(report.strongestConcept) : "—"}</strong>
+                Strongest topic: <strong>{report.strongestConcept ? conceptTitle(report.strongestConcept) : "—"}</strong>
               </p>
               <p className="rounded-xl border border-[#6b5527] bg-[#29200f] px-4 py-3 text-sm leading-6 text-[#e8bd64]">
                 Next focus: <strong>{report.nextFocusConcept ? conceptTitle(report.nextFocusConcept) : "—"}</strong>
@@ -108,17 +107,17 @@ export default function ParentReportPage() {
           </SectionCard>
 
           <SectionCard>
-            <h2 className="text-lg font-bold text-ink">Topic-wise mastery estimate</h2>
-            <p className="mt-1 text-xs text-muted">This estimate comes from practice answers — it is not exam marks.</p>
+            <h2 className="text-lg font-bold text-ink">Topic progress</h2>
+            
             {report.masteryEstimates.length === 0 ? (
-              <p className="mt-4 text-sm text-muted">No topic estimate yet.</p>
+              <p className="mt-4 text-sm text-muted">No topic progress yet.</p>
             ) : (
               <div className="mt-4 space-y-3">
                 {report.masteryEstimates.map((item) => (
                   <div key={item.conceptId}>
                     <div className="flex justify-between text-xs">
                       <span className="text-muted">{conceptTitle(item.conceptId)}</span>
-                      <strong className="text-ink">{item.percent}% estimate</strong>
+                      <strong className="text-ink">{item.percent}%</strong>
                     </div>
                     <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/10" role="img" aria-label={`${conceptTitle(item.conceptId)} mastery estimate ${item.percent} percent`}>
                       <div className="h-full rounded-full bg-brand" style={{ width: `${item.percent}%` }} />
@@ -133,9 +132,7 @@ export default function ParentReportPage() {
                 <Printer size={13} aria-hidden="true" /> Print / PDF
               </button>
             </div>
-            <p className="mt-3 text-[11px] leading-5 text-muted print:hidden">
-              The WhatsApp button opens with the message ready — you press send yourself; SkillPath sends nothing.
-            </p>
+            <p className="mt-3 text-[11px] leading-5 text-muted">Progress is estimated from practice answers.</p>
           </SectionCard>
         </div>
       )}
