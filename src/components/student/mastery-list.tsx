@@ -28,7 +28,7 @@ export function MasteryList({ learnerId, demoMode = false }: { learnerId: string
           setMastery(record.mastery);
         }
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Saved browser mastery could not be loaded.");
+        setLoadError(error instanceof Error ? error.message : "Your saved progress could not be loaded.");
       }
     }, 0);
     return () => window.clearTimeout(timer);
@@ -41,17 +41,12 @@ export function MasteryList({ learnerId, demoMode = false }: { learnerId: string
     : null;
   const nextMission = recommendation?.kind === "mission" ? recommendation.mission : null;
   const allMastered = recommendation?.kind === "all-mastered";
-  const completedMissions = LEARNING_MISSIONS.filter((mission) => (byId.get(mission.conceptId)?.probability ?? 0) >= LEARNING_CONFIG.masteryThreshold);
   return (
     <SectionCard>
-      <div><h2 className="text-lg font-bold text-ink">Concept mastery</h2><p className="mt-1 text-xs leading-5 text-muted">Saved estimates from completed checks and assignments.</p></div>
-      {demoMode && <div className="mt-4 rounded-xl border border-brand/25 bg-brand/[.06] p-4">
-        <p className="text-xs font-bold text-brand">Demo learner · Sample progress</p>
-        <p className="mt-1 text-xs leading-5 text-muted">This is sample data so you can explore the workspace without signing up. It lives only in this browser — your real progress stays separate.</p>
-        {completedMissions.length > 0 && <p className="mt-2 text-xs leading-5 text-muted">Completed missions: {completedMissions.map((mission) => mission.title).join(", ")}.</p>}
-      </div>}
+      <div className="flex items-center gap-2"><h2 className="text-lg font-bold text-ink">Concept mastery</h2>{demoMode && <span className="rounded-full border border-brand/30 bg-brand/[.06] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[.12em] text-brand">Sample</span>}</div>
+
       {loadError && <p role="alert" className="mt-4 text-xs text-[#ffb3aa]">{loadError}</p>}
-      {mastery.length === 0 ? <div className="mt-5 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--panel-raised)] p-5 text-sm leading-6 text-muted">No mastery data has been recorded yet. <Link href="/assessment" className="font-bold text-brand underline underline-offset-4 hover:text-brand-dark">Take the 12-question check-in</Link> to measure your six concepts, then <Link href="/arena" className="font-bold text-brand underline underline-offset-4 hover:text-brand-dark">try your first mission</Link>.</div> : <div className="mt-5 space-y-4">
+      {mastery.length === 0 ? <div className="mt-5 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--panel-raised)] p-5 text-sm leading-6 text-muted">Your concept progress will appear here after the check-in. <Link href="/assessment" className="font-bold text-brand underline underline-offset-4 hover:text-brand-dark">Take the 12-question check-in</Link> to measure your six concepts, then <Link href="/arena" className="font-bold text-brand underline underline-offset-4 hover:text-brand-dark">try your first mission</Link>.</div> : <div className="mt-5 space-y-4">
         {CONCEPT_GRAPH.map((concept) => {
           const saved = byId.get(concept.id);
           const percent = saved ? Math.round(saved.probability * 100) : null;
@@ -70,9 +65,8 @@ export function MasteryList({ learnerId, demoMode = false }: { learnerId: string
       </div>}
       {allMastered && <div className="mt-5 rounded-xl border border-brand/25 bg-brand/[.06] p-4">
         <p className="text-sm font-bold text-ink">All six concepts are at the mastery bar.</p>
-        <p className="mt-1 text-xs leading-5 text-muted">Revisit any arena mission to keep the estimates honest — they fade without practice.</p>
+        <p className="mt-1 text-xs leading-5 text-muted">Revisit missions to keep concepts fresh.</p>
       </div>}
-      <p className="mt-5 border-t border-[var(--line)] pt-4 text-xs leading-5 text-muted">Values update after check-ins in this browser and completed assignments.</p>
       <Link href="/assessment" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-brand hover:text-brand-dark">Take a quick check-in <ArrowRight size={15} /></Link>
     </SectionCard>
   );
