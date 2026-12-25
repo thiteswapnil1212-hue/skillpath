@@ -129,14 +129,14 @@ export function ClassInsights() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><UsersRound size={17} className="text-brand" />Class overview</h2>
-            <p className="mt-1 text-xs text-muted">Members, assignments, and a completion estimate per class. Estimates come from recorded submissions only.</p>
+            <p className="mt-1 text-xs text-muted">Members, assignments, and completion per class.</p>
           </div>
           <label className="flex items-center gap-2 text-xs text-muted">
             <input type="checkbox" checked={showSample} onChange={(event) => { setShowSample(event.target.checked); setExpandedId(null); }} className="size-4 accent-[#e8b96a]" />
-            Show sample class (demo data)
+            Show sample class
           </label>
         </div>
-        {showSample && <p role="status" className="mt-3 border border-[#6b5527] bg-[#29200f] px-3 py-2 text-xs text-[#e8bd64]">Sample demo data is shown below so you can explore these tools. It is not recorded student activity and is excluded from your real class view.</p>}
+        {showSample && <p role="status" className="mt-3 border border-[#6b5527] bg-[#29200f] px-3 py-2 text-xs text-[#e8bd64]">Sample class — for exploring the tools.</p>}
         {analytics.classes.length === 0 ? (
           <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No classes yet. Create a class below, share its invite code, and this overview fills in as students join and submit.</p>
         ) : (
@@ -164,14 +164,14 @@ export function ClassInsights() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><Grid3X3 size={17} className="text-brand" />Weak-concept heatmap</h2>
-            <p className="mt-1 text-xs text-muted">Correct-response rate per concept across {showSample ? "the sample class" : "recorded attempts"}. A guide for what to reteach, not an exact measure.</p>
+            <p className="mt-1 text-xs text-muted">Correct-response rate per concept — a guide for what to reteach.</p>
           </div>
           <button type="button" onClick={downloadCsv} disabled={learners.length === 0} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs font-semibold text-white/75 hover:border-brand disabled:opacity-50">
             <Download size={13} />Export class report CSV
           </button>
         </div>
         {learners.length === 0 ? (
-          <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No recorded attempts yet, so there is nothing honest to plot. Turn on the sample class above to preview this view, or wait for the first submissions.</p>
+          <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No submissions yet — the heatmap fills in after the first class activity.</p>
         ) : (
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6" role="table" aria-label="Concept heatmap">
             {heatmap.map((cell) => (
@@ -189,9 +189,9 @@ export function ClassInsights() {
 
       <SectionCard>
         <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><AlertTriangle size={17} className="text-brand" />Learners to check in with</h2>
-        <p className="mt-1 text-xs text-muted">Simple rule-based signals — inactive 7+ days, low recorded average, or repeated misses. Not an AI verdict, and never a cheating judgement.</p>
+        <p className="mt-1 text-xs text-muted">Inactive 7+ days, low average, or repeated misses.</p>
         {learners.length === 0 ? (
-          <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No learners recorded yet.</p>
+          <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No learners yet.</p>
         ) : atRisk.length === 0 ? (
           <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No learner matches these signals right now.</p>
         ) : (
@@ -207,9 +207,9 @@ export function ClassInsights() {
 
       <SectionCard>
         <h2 className="text-lg font-bold text-ink">Learner drill-down</h2>
-        <p className="mt-1 text-xs text-muted">Tap a learner for mastery estimates per concept, streak, and recent activity. Mastery is an estimate from recorded responses.</p>
+        <p className="mt-1 text-xs text-muted">Tap a learner for concept mastery, streak, and recent activity.</p>
         {learners.length === 0 ? (
-          <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No learners recorded yet. Students appear here after they join a class and submit work.</p>
+          <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">Students appear here after they join a class and submit work.</p>
         ) : (
           <div className="mt-4 divide-y divide-[var(--line)] border-t border-[var(--line)]">
             {learners.map((learner) => {
