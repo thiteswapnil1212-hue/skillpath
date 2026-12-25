@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { assertLocalPersistenceAllowed } from "@/lib/persistence";
 import { isDemoStudentIdentity } from "@/lib/auth/student-session";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { dbQuery, isNeonConfigured } from "@/lib/neon/server";
 
 export type LearningEventType = "topic_opened" | "diagnostic_completed" | "explanation_viewed" | "concept_revisited" | "practice_completed" | "topic_completed" | "mission_started" | "mission_submitted" | "viva_completed";
 
@@ -45,7 +45,7 @@ export async function saveDemoStudentEvent(event: Omit<StudentLearningEvent, "id
 }
 
 /**
- * Records a learning event for the signed-in learner in Supabase, or in the
+ * Records a learning event for the signed-in learner in Neon, or in the
  * demo store for demo sessions. Never throws: event recording is telemetry,
  * it must not fail the action it describes (a mission submit, a viva).
  * Mission/viva events carry the mission in metadata, not an assignment id.
@@ -56,10 +56,8 @@ export async function recordStudentLearningEvent(
   options?: { assignmentId?: string; topicId?: string; conceptId?: string; metadata?: Record<string, string | number | boolean> },
 ): Promise<void> {
   try {
-    const hasConfig = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-    const demoIdentity = hasConfig && await isDemoStudentIdentity(learnerId);
-    const supabase = demoIdentity ? null : await createSupabaseServerClient(learnerId);
-    if (!supabase) {
+    const demoIdentity = isNeonConfigured() && await isDemoStudentIdentity(learnerId);
+    if (demoIdentity || !isNeonConfigured()) {
       await saveDemoStudentEvent({
         learnerId,
         assignmentId: options?.assignmentId,
@@ -70,15 +68,23 @@ export async function recordStudentLearningEvent(
       });
       return;
     }
-    const { error } = await supabase.from("student_learning_events").insert({
-      learner_id: learnerId,
-      quiz_set_id: options?.assignmentId ?? null,
-      topic_id: options?.topicId ?? null,
-      event_type: type,
-      concept_id: options?.conceptId ?? null,
-      metadata: options?.metadata ?? null,
-    });
-    if (error) console.error("Learning event could not be recorded.", error);
+    // Assignment events only land on a published quiz set whose topic
+    // matches (the old insert policy); mission/viva events carry no quiz.
+    await dbQuery(
+      `insert into public.student_learning_events
+         (id, learner_id, quiz_set_id, topic_id, event_type, concept_id, metadata)
+       select $1::uuid, $2, $3::uuid, $4::uuid, $5, $6, $7::jsonb
+       where $3::uuid is null
+          or exists (
+            select 1 from public.quiz_sets quiz
+            where quiz.id = $3::uuid and quiz.topic_id = $4::uuid and quiz.status = 'published'
+          )`,
+      [
+        randomUUID(), learnerId, options?.assignmentId ?? null,
+        options?.topicId ?? null, type, options?.conceptId ?? null,
+        JSON.stringify(options?.metadata ?? {}),
+      ],
+    );
   } catch (error) {
     console.error("Learning event could not be recorded.", error);
   }
