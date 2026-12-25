@@ -71,7 +71,7 @@ export function AnimatedNumber({
   format?: (value: number) => string;
 }) {
   const reduceMotion = useReducedMotion();
-  const [current, setCurrent] = useState(reduceMotion ? value : 0);
+  const [current, setCurrent] = useState(reduceMotion ? value : Math.round(value * 0.8));
 
   useEffect(() => {
     if (reduceMotion) {
@@ -83,7 +83,7 @@ export function AnimatedNumber({
     const tick = (now: number) => {
       const progress = Math.min(1, (now - startedAt) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setCurrent(value * eased);
+      setCurrent(value * (0.8 + 0.2 * eased));
       if (progress < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
