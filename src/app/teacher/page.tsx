@@ -51,8 +51,8 @@ export default async function TeacherPage() {
         </ol>
         <p className="mt-3 border-t border-[var(--line)] pt-3 text-xs leading-5 text-muted">
           {session.mode === "demo"
-            ? "You are in teacher demo mode: explore everything, including the clearly labelled sample class. Real classes, accounts, and saved analytics switch on once the database is connected."
-            : "You are signed in with a teacher account. Class data below comes from recorded student activity."}
+            ? "Demo workspace — explore with sample data. Connect your school account to use real classes."
+            : "Your classes, quizzes, and student progress."}
         </p>
       </SectionCard>
 
