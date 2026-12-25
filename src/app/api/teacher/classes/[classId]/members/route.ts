@@ -14,7 +14,7 @@ export async function GET(
   try {
     const members = await listClassMembers(classId);
     if (members === null) {
-      return Response.json(apiFailure("SUPABASE_NOT_CONFIGURED", "Classes are not available right now. Try again later."), { status: 503 });
+      return Response.json(apiFailure("DATABASE_NOT_CONFIGURED", "Classes are not available right now. Try again later."), { status: 503 });
     }
     return Response.json(apiSuccess({ members }));
   } catch (error) {
