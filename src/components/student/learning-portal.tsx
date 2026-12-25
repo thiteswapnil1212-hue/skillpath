@@ -187,7 +187,7 @@ export function LearningPortal() {
         const classData = await readApi<{ classes: StudentClass[] }>(await fetch("/api/student/classes", { cache: "no-store" }));
         if (active) setMyClasses(classData.classes);
       } catch {
-        // Demo mode or Supabase not configured — classes stay hidden.
+        // Demo mode or Neon not configured — classes stay hidden.
       }
     };
     void loadClasses();
