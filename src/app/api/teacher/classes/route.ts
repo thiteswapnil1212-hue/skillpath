@@ -9,13 +9,13 @@ export async function GET(): Promise<Response> {
   const session = await getTeacherSession();
   if (!session || session.mode !== "authenticated") {
     return Response.json(apiFailure("DEMO_MODE", session
-      ? "You are exploring in teacher demo mode. Real classes and invite codes need the database connected and a teacher account."
+      ? "Sign in with a teacher account to manage real classes and invite codes."
       : "Sign in as a teacher to manage classes."), { status: 401 });
   }
   try {
     const classes = await listTeacherClasses();
     if (classes === null) {
-      return Response.json(apiFailure("SUPABASE_NOT_CONFIGURED", "Classes need Supabase. Configure it first."), { status: 503 });
+      return Response.json(apiFailure("SUPABASE_NOT_CONFIGURED", "Classes are not available right now. Try again later."), { status: 503 });
     }
     return Response.json(apiSuccess({ classes }));
   } catch (error) {
@@ -27,7 +27,7 @@ export async function POST(request: Request): Promise<Response> {
   const session = await getTeacherSession();
   if (!session || session.mode !== "authenticated") {
     return Response.json(apiFailure("DEMO_MODE", session
-      ? "Demo mode cannot create real classes yet — connect the database and sign in as a teacher to create classes with invite codes."
+      ? "Sign in with a teacher account to create classes with invite codes."
       : "Sign in as a teacher to create a class."), { status: 401 });
   }
   let body: unknown;
@@ -41,7 +41,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const created = await createClass(parsed.data.name);
     if (!created) {
-      return Response.json(apiFailure("SUPABASE_NOT_CONFIGURED", "Classes need Supabase. Configure it first."), { status: 503 });
+      return Response.json(apiFailure("SUPABASE_NOT_CONFIGURED", "Classes are not available right now. Try again later."), { status: 503 });
     }
     return Response.json(apiSuccess({ class: created }), { status: 201 });
   } catch (error) {
