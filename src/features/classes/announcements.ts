@@ -1,5 +1,5 @@
-// Class announcements. Stored locally in this browser for now: with no
-// Supabase env vars or migration applied there is no shared database row
+// Class announcements. Stored locally in this browser for now: there is
+// no shared database row for them yet
 // to write, so the UI labels these as saved on this device only. When the
 // database is configured, this module is the one place to swap the local
 // store for an API call; the shapes below already match that future row.
