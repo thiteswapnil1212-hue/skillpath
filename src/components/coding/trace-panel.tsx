@@ -43,7 +43,7 @@ export function TracePanel({ trace, source, stale = false }: { trace: TraceResul
         <span className="text-[11px] font-semibold text-white/50">Step {clamped + 1} of {total}</span>
       </div>
       <p className="mt-1 text-[11px] leading-5 text-white/55">
-        Your Python ran step by step in this browser with the public sample call. Watch each line and how the variables change.
+        Your Python ran step by step with the sample call. Watch each line and how the variables change.
       </p>
       <p role="status" aria-live="polite" className="mt-2 rounded-lg border border-brand/30 bg-brand/[.06] px-3 py-2 text-xs leading-5 text-white/85">
         <strong className="text-brand">What just happened:</strong> {narrateTrace(trace.steps, source, trace.returnValue)[clamped]}
