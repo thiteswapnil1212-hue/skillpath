@@ -28,7 +28,7 @@ export function persistenceErrorDetails(error: unknown, fallbackCode: string, fa
   if (isPersistenceConfigurationError(error)) return { code: error.code, message: error.message, status: 503 };
   // Raw filesystem errors (e.g. EROFS on serverless) must never reach users.
   if (isFilesystemError(error)) {
-    return { code: "STORAGE_UNAVAILABLE", message: "Saving is not available right now because no database is connected yet. Connect the database to save permanently.", status: 503 };
+    return { code: "STORAGE_UNAVAILABLE", message: "Saving is not available right now. Try again later.", status: 503 };
   }
   return { code: fallbackCode, message: fallbackMessage, status: 500 };
 }
