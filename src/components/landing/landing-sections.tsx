@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Check, GitBranch, Layers3, Sparkles } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/text-animation";
 import { TiltCard } from "@/components/ui/tilt-card";
@@ -50,16 +50,15 @@ export function TryDemoButton() {
   }
   return <span className="inline-flex flex-col items-start gap-1.5">
     <button type="button" onClick={() => void startDemo()} disabled={pending} className="cta-shine inline-flex items-center gap-2 border border-white/25 px-5 py-3.5 text-sm font-semibold text-white transition hover:border-brand hover:bg-white/[.06] disabled:opacity-60">
-      {pending ? "Starting demo…" : "Try demo"}
+      {pending ? "Starting demo…" : "Try the demo"}
     </button>
     {error && <span role="alert" className="text-xs text-[#ffb3aa]">{error}</span>}
   </span>;
 }
 
 export function MarqueeStrip() {
-  const items = ["Adaptive paths", "Hidden tests", "Session replay", "Viva checks"];
-  const reduceMotion = useReducedMotion();
-  return <div className="overflow-hidden border-y border-brand/20 bg-brand/[.07] py-3 text-[10px] font-bold uppercase tracking-[.2em] text-brand"><motion.div className="flex min-w-max gap-8" animate={reduceMotion ? undefined : { x: ["0%", "-25%"] }} transition={reduceMotion ? undefined : { duration: 24, repeat: Infinity, ease: "linear" }}>{[...items, ...items, ...items, ...items].map((item, index) => <span key={`${item}-${index}`} className="inline-flex items-center gap-8">{item}<i className="size-1 rounded-full bg-brand/60" /></span>)}</motion.div></div>;
+  const items = ["Adaptive paths", "Hidden tests", "Voice viva", "Daily challenge"];
+  return <div className="border-y border-brand/20 bg-brand/[.07] py-3 text-[10px] font-bold uppercase tracking-[.2em] text-brand"><div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-center gap-x-8 gap-y-2 px-5 sm:px-8">{items.map((item) => <span key={item} className="inline-flex items-center gap-8">{item}<i className="size-1 rounded-full bg-brand/60" /></span>)}</div></div>;
 }
 
 export function HowItWorks() {
