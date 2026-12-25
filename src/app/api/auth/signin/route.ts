@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { resolveAppRole } from "@/lib/auth/session";
+import { getNeonAuth } from "@/lib/auth/neon-auth";
+import { ensureStudentProfile } from "@/lib/auth/session";
 import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 import { getCurrentLearnerId, migrateAnonymousMastery, setLearnerIdCookie } from "@/features/assessments/mastery-store";
 import { apiFailure, apiSuccess } from "@/types/api";
@@ -17,11 +17,11 @@ export async function POST(request: Request): Promise<Response> {
   const limit = checkRateLimit(rateLimitKey(request, "auth-signin"), 10, 60_000);
   if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds);
 
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) {
+  const auth = getNeonAuth();
+  if (!auth) {
     return Response.json(apiFailure(
-      "SUPABASE_NOT_CONFIGURED",
-      "Real accounts need Supabase. Use Try demo on the home page for now.",
+      "AUTH_NOT_CONFIGURED",
+      "Real accounts are not configured yet. Use Try demo on the home page for now.",
     ), { status: 503 });
   }
 
@@ -34,27 +34,32 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(apiFailure("INVALID_CREDENTIALS", "Enter your email and password."), { status: 400 });
   }
 
-  const { data, error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await auth.signIn.email({
     email: parsed.data.email,
     password: parsed.data.password,
   });
-  if (error || !data.user) {
+  const user = data?.user;
+  if (error || !user) {
     return Response.json(apiFailure("INVALID_LOGIN", "Check your email and password and try again."), { status: 401 });
   }
+
+  const email = user.email ?? parsed.data.email;
+  const { role, requestedRole } = await ensureStudentProfile(user.id, email);
 
   // First sign-in for this browser: move anonymous progress onto the account,
   // then point the learner cookie at the account so every later save (arena,
   // assessments, code submit) lands on the account too. A failed migration
   // never blocks sign-in; the anonymous row is left for a later retry.
   const anonymousId = await getCurrentLearnerId();
-  if (anonymousId && anonymousId !== data.user.id) {
-    await migrateAnonymousMastery(anonymousId, data.user.id);
+  if (anonymousId && anonymousId !== user.id) {
+    await migrateAnonymousMastery(anonymousId, user.id);
   }
-  await setLearnerIdCookie(data.user.id);
+  await setLearnerIdCookie(user.id);
 
   return Response.json(apiSuccess({
     mode: "authenticated" as const,
-    role: resolveAppRole(data.user),
-    email: data.user.email ?? parsed.data.email,
+    role,
+    requestedRole,
+    email,
   }));
 }
