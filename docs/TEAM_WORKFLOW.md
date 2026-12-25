@@ -25,4 +25,4 @@ These are coordination areas, not an automatic branch or merge plan. The current
 1. **Contracts:** agree on shared domain types, API envelopes, auth ownership, and error behavior before parallel implementation.
 2. **Feature review:** merge one small feature at a time after its independent checks pass.
 3. **End-to-end integration:** verify student and teacher routes, assessment question/submit flow, execution-provider unavailable state, and mentor fallback from a clean install.
-4. **Credentialed demo:** only after a separate review, configure test Supabase/provider credentials and verify role access, RLS, provider limits, and failure paths. Keep all credentials out of Git.
+4. **Credentialed demo:** only after a separate review, configure test Neon/provider credentials (all three Neon variables), apply `db/migrations/0001_skillpath_neon.sql`, and verify role access (including the teacher-grant SQL in `docs/SETUP.md`), session-scoped query predicates, provider limits, and failure paths. Keep all credentials out of Git.
