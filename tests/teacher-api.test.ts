@@ -6,8 +6,9 @@ afterEach(() => vi.unstubAllEnvs());
 describe("teacher question API safety", () => {
   it("extracts a text-based PDF locally in Ollama mode without calling Gemini", async () => {
     vi.stubEnv("GEMINI_API_KEY", "must-not-be-used");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
     vi.stubEnv("OLLAMA_BASE_URL", "http://ollama.test");
     const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -58,8 +59,9 @@ describe("teacher question API safety", () => {
 
   it("reports that OCR is needed instead of falling back to Gemini for a scanned PDF", async () => {
     vi.stubEnv("GEMINI_API_KEY", "must-not-be-used");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
     const mockFetch = vi.fn();
     vi.stubGlobal("fetch", mockFetch);
     const form = new FormData();
@@ -83,8 +85,9 @@ describe("teacher question API safety", () => {
 
   it("rejects an empty PDF immediately", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-key");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
     const form = new FormData();
     form.set("file", new File([], "empty.pdf", { type: "application/pdf" }));
 
@@ -96,8 +99,9 @@ describe("teacher question API safety", () => {
 
   it("returns an extraction error for a malformed PDF instead of leaving it processing", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-key");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ candidates: [{ content: { parts: [{ text: "[]" }] } }] })));
     const form = new FormData();
     form.set("file", new File(["%PDF-invalid"], "broken.pdf", { type: "application/pdf" }));
@@ -110,8 +114,9 @@ describe("teacher question API safety", () => {
 
   it("uses Ollama to generate grounded questions for text when Gemini is not configured", async () => {
     vi.stubEnv("GEMINI_API_KEY", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
     vi.stubEnv("OLLAMA_BASE_URL", "http://ollama.test");
     const mockFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const requestBody = JSON.parse(String(init?.body)) as { prompt: string };
@@ -151,8 +156,9 @@ describe("teacher question API safety", () => {
 
   it("still sends uploaded notes to Ollama when the teacher topic label is not literal source text", async () => {
     vi.stubEnv("GEMINI_API_KEY", "must-not-be-used");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
     vi.stubEnv("OLLAMA_BASE_URL", "http://ollama.test");
     const mockFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const requestBody = JSON.parse(String(init?.body)) as { prompt: string };
@@ -190,8 +196,9 @@ describe("teacher question API safety", () => {
 
   it("returns a clear error for a diagnostic set below four questions without a count-only retry", async () => {
     vi.stubEnv("GEMINI_API_KEY", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
     vi.stubEnv("OLLAMA_BASE_URL", "http://ollama.test");
     const mockFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const requestBody = JSON.parse(String(init?.body)) as { prompt: string };
@@ -228,8 +235,9 @@ describe("teacher question API safety", () => {
 
   it("returns a retryable service error when Ollama is unavailable", async () => {
     vi.stubEnv("GEMINI_API_KEY", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
     vi.stubEnv("OLLAMA_BASE_URL", "http://ollama.test");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("connection refused")));
     const form = new FormData();
@@ -246,8 +254,9 @@ describe("teacher question API safety", () => {
 
   it("explains when Ollama returns JSON outside the question contract", async () => {
     vi.stubEnv("GEMINI_API_KEY", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
     vi.stubEnv("OLLAMA_BASE_URL", "http://ollama.test");
     const mockFetch = vi.fn(async () => Response.json({ response: JSON.stringify({ unexpected: true }) }));
     vi.stubGlobal("fetch", mockFetch);
