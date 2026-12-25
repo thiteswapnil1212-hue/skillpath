@@ -21,7 +21,7 @@ export default async function StudentPage() {
 
   return (
     <PageLayout>
-      <PageIntro eyebrow="Student workspace" title={`Welcome, ${session.email || "learner"}.`} description="Your published topics, assessments, and progress are tied to this student profile.">
+      <PageIntro eyebrow="Student workspace" title={`Welcome, ${session.email || "learner"}.`} description="Your assignments, check-ins, and progress.">
         <StudentSessionActions email={session.email} demoMode={session.mode === "demo"} />
       </PageIntro>
       <div className="space-y-5">
