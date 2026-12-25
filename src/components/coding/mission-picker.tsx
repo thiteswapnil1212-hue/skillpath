@@ -86,8 +86,8 @@ export function MissionPicker({ missions, currentMissionId, learnerId }: { missi
     </nav>
     <p className="mt-3 text-[11px] font-semibold text-muted" role="status">
       {completedCount === 0
-        ? "No missions completed in this browser yet — pass a mission's hidden tests and it gets a checkmark here."
-        : `${completedCount} of ${missions.length} missions completed in this browser.`}
+        ? "No missions completed yet — pass a mission's hidden tests and it gets a checkmark here."
+        : `${completedCount} of ${missions.length} missions completed.`}
     </p>
   </div>;
 }
