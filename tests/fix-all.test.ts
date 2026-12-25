@@ -1,22 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { resolveAppRole } from "@/lib/auth/authorization";
+import { parseAppRole, resolveProfileRole } from "@/lib/auth/authorization";
 import { MAX_PRACTICE_SESSION_SECONDS, practiceSecondsBetween } from "@/features/assessments/local-mastery-store";
 
-describe("trusted role resolution (F60)", () => {
-  it("trusts teacher only from server-granted app_metadata", () => {
-    expect(resolveAppRole({ app_metadata: { role: "teacher" }, user_metadata: {} })).toBe("teacher");
-    expect(resolveAppRole({ app_metadata: {}, user_metadata: { role: "teacher" } })).toBeNull();
-    expect(resolveAppRole({ user_metadata: { role: "teacher" } })).toBeNull();
+describe("trusted role resolution (F60, Neon profiles)", () => {
+  it("trusts teacher only from the granted profile role", () => {
+    expect(resolveProfileRole({ role: "teacher", requested_role: "teacher" })).toBe("teacher");
+    expect(resolveProfileRole({ role: "student", requested_role: "teacher" })).toBe("student");
+    expect(resolveProfileRole({ requested_role: "teacher" })).toBe("student");
   });
 
-  it("keeps the safe student default from user_metadata for first signups", () => {
-    expect(resolveAppRole({ user_metadata: { role: "student" } })).toBe("student");
-    expect(resolveAppRole({})).toBeNull();
-    expect(resolveAppRole({ app_metadata: { role: "admin" }, user_metadata: { role: "student" } })).toBe("student");
+  it("keeps the safe student default for first signups", () => {
+    expect(resolveProfileRole({ role: "student" })).toBe("student");
+    expect(resolveProfileRole({})).toBe("student");
+    expect(resolveProfileRole(null)).toBe("student");
+    expect(resolveProfileRole({ role: "admin", requested_role: "teacher" })).toBe("student");
   });
 
-  it("app_metadata wins over a conflicting user_metadata", () => {
-    expect(resolveAppRole({ app_metadata: { role: "student" }, user_metadata: { role: "teacher" } })).toBe("student");
+  it("parses only real roles", () => {
+    expect(parseAppRole("teacher")).toBe("teacher");
+    expect(parseAppRole("student")).toBe("student");
+    expect(parseAppRole("admin")).toBeNull();
+    expect(parseAppRole(undefined)).toBeNull();
   });
 });
 
