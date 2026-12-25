@@ -138,7 +138,7 @@ export function AssignmentStudio() {
       return;
     }
     setQuestions((current) => personalizeDraftQuestions(current, direction, personalizationDifficulty));
-    showMessage("Questions personalized locally. Review the wording and answer keys before adding the kit to the student portal.");
+    showMessage("Questions personalized. Review the wording and answers before adding the kit.");
   }
 
   async function processContentFiles(files: File[]) {
@@ -247,7 +247,7 @@ export function AssignmentStudio() {
     setVisualExplanation(null);
     setGenerationFailed(false);
     setLocalDrafted(true);
-    showMessage(`Drafted ${drafts.length} questions locally — no AI was used. Review every answer and source, then approve before publishing.`);
+    showMessage(`Drafted ${drafts.length} questions. Review every answer and source, then approve before publishing.`);
   }
 
   function updateQuestion(id: string, patch: Partial<DraftQuestion>) {
