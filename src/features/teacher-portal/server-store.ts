@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
+import { dbQuery, isNeonConfigured } from "@/lib/neon/server";
+import { getStudentSession } from "@/lib/auth/student-session";
 import { assertLocalPersistenceAllowed } from "@/lib/persistence";
 import { visualExplanationSchema, type GeneratedQuestion, type TeacherDocument, type TeacherQuizSet } from "./contracts";
-import { getQuizSetClassIds, setQuizSetClasses } from "@/features/classes/classes";
+import { getQuizSetClassIdsMap, setQuizSetClasses } from "@/features/classes/classes";
 import { listDemoStudentProfiles } from "@/features/student-portal/demo-profile-store";
 import { listDemoStudentEvents, type StudentLearningEvent } from "@/features/student-portal/events";
 
@@ -70,40 +71,69 @@ async function writeDemoState(state: DemoState): Promise<void> {
     // Read-only filesystem (serverless): in-memory state above is the store.
   }
 }
+/**
+ * Neon-backed teacher/student records. Demo identities (and every request
+ * while Neon is unconfigured) use the local demo store above and never
+ * write database rows. Every SQL query is scoped by the verified session
+ * user id with bound parameters; the predicates below replace the old
+ * row-level security policies:
+ * - teachers read/write only rows they own (owner_id = session user),
+ * - students read published quiz sets inside their availability window,
+ *   untargeted or targeted at a class they belong to (demo students:
+ *   published untargeted only),
+ * - attempts are readable by their learner or the quiz owner,
+ * - answer keys are selected only on the teacher path and the server-side
+ *   grading path, never on a student-facing read.
+ */
 
-async function supabaseFor(ownerId?: string) {
-  return createSupabaseServerClient(ownerId);
+const DEMO_TEACHER_ID = "demo-teacher";
+
+function useDatabase(ownerId?: string): boolean {
+  return isNeonConfigured() && ownerId !== DEMO_TEACHER_ID;
+}
+
+/** "$1, $2, ..." placeholders for an IN list starting at `start`. */
+function placeholders(count: number, start = 1): string {
+  return Array.from({ length: count }, (_, index) => `$${start + index}`).join(", ");
 }
 
 export async function saveDocument(document: TeacherDocument): Promise<void> {
-  const supabase = await supabaseFor(document.ownerId);
-  if (!supabase) {
+  if (!useDatabase(document.ownerId)) {
     const state = await readDemoState();
     state.documents = [document, ...state.documents.filter((item) => item.id !== document.id)];
     await writeDemoState(state);
     return;
   }
-  const { error } = await supabase.from("teacher_documents").upsert({
-    id: document.id,
-    owner_id: document.ownerId,
-    name: document.name,
-    mime_type: document.mimeType,
-    status: document.status,
-    failure_reason: document.failureReason ?? null,
-    created_at: document.createdAt,
-  });
-  if (error) throw new Error(`Could not save document: ${error.message}`);
-  const { error: chunkError } = await supabase.from("teacher_document_chunks").upsert(document.chunks.map((chunk) => ({
-    id: chunk.chunkId,
-    document_id: document.id,
-    owner_id: document.ownerId,
-    content: chunk.content,
-    page_number: chunk.page,
-    topic: chunk.topic,
-    concepts: chunk.concepts,
-    created_at: document.createdAt,
-  })));
-  if (chunkError) throw new Error(`Could not save document chunks: ${chunkError.message}`);
+  await dbQuery(
+    `insert into public.teacher_documents (id, owner_id, name, mime_type, status, failure_reason, created_at)
+     values ($1, $2, $3, $4, $5, $6, $7)
+     on conflict (id) do update
+       set name = excluded.name, mime_type = excluded.mime_type,
+           status = excluded.status, failure_reason = excluded.failure_reason
+     where public.teacher_documents.owner_id = excluded.owner_id`,
+    [document.id, document.ownerId, document.name, document.mimeType, document.status, document.failureReason ?? null, document.createdAt],
+  );
+  if (document.chunks.length === 0) return;
+  const values = document.chunks
+    .map((_, index) => {
+      const base = index * 8;
+      return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}::jsonb, $${base + 8})`;
+    })
+    .join(", ");
+  const params: unknown[] = [];
+  for (const chunk of document.chunks) {
+    params.push(chunk.chunkId, document.id, document.ownerId, chunk.content, chunk.page, chunk.topic, JSON.stringify(chunk.concepts), document.createdAt);
+  }
+  await dbQuery(
+    `insert into public.teacher_document_chunks
+       (id, document_id, owner_id, content, page_number, topic, concepts, created_at)
+     values ${values}
+     on conflict (id) do update
+       set content = excluded.content, page_number = excluded.page_number,
+           topic = excluded.topic, concepts = excluded.concepts
+     where public.teacher_document_chunks.owner_id = excluded.owner_id`,
+    params,
+  );
 }
 
 function rowToQuestion(row: Record<string, unknown>): GeneratedQuestion {
@@ -134,60 +164,122 @@ function parseVisualExplanation(value: unknown): TeacherQuizSet["visualExplanati
   return parsed.success ? parsed.data : null;
 }
 
+function rowToQuizSet(
+  record: Record<string, unknown>,
+  questions: GeneratedQuestion[],
+  classIds: string[],
+): TeacherQuizSet {
+  return {
+    id: String(record.id),
+    topicId: String(record.topic_id ?? record.id),
+    ownerId: String(record.owner_id),
+    title: String(record.title),
+    subject: String(record.subject),
+    topic: String(record.topic),
+    instructions: String(record.instructions ?? ""),
+    status: record.status as TeacherQuizSet["status"],
+    learningStage: record.learning_stage === "practice" ? "practice" : "diagnostic",
+    createdAt: String(record.created_at),
+    visualExplanation: parseVisualExplanation(record.visual_explanation),
+    publishedAt: typeof record.published_at === "string" ? record.published_at : undefined,
+    availableFrom: typeof record.available_from === "string" ? record.available_from : undefined,
+    dueAt: typeof record.due_at === "string" ? record.due_at : undefined,
+    classIds,
+    questions,
+  };
+}
+
+const QUIZ_SET_COLUMNS = "id, topic_id, owner_id, title, subject, topic, instructions, status, learning_stage, available_from, due_at, published_at, visual_explanation, created_at";
+
 export async function saveAssignment(assignment: TeacherQuizSet): Promise<"database" | "demo"> {
-  const supabase = await supabaseFor(assignment.ownerId);
-  if (!supabase) {
+  if (!useDatabase(assignment.ownerId)) {
     const state = await readDemoState();
     state.assignments = [assignment, ...state.assignments.filter((item) => item.id !== assignment.id)];
     await writeDemoState(state);
     return "demo";
   }
-  const { error } = await supabase.from("quiz_sets").upsert({
-    id: assignment.id,
-    topic_id: assignment.topicId,
-    owner_id: assignment.ownerId,
-    title: assignment.title,
-    subject: assignment.subject,
-    topic: assignment.topic,
-    instructions: assignment.instructions,
-    status: assignment.status,
-    learning_stage: assignment.learningStage,
-    available_from: assignment.availableFrom ?? null,
-    due_at: assignment.dueAt ?? null,
-    published_at: assignment.publishedAt ?? null,
-    visual_explanation: assignment.visualExplanation ?? null,
-    created_at: assignment.createdAt,
-  });
-  if (error) throw new Error(`Could not save quiz set: ${error.message}`);
-  const { error: questionsError } = await supabase.from("quiz_questions").upsert(assignment.questions.map((question) => ({
-    id: question.id,
-    quiz_set_id: assignment.id,
-    owner_id: assignment.ownerId,
-    question_type: question.type,
-    prompt: question.prompt,
-    options: question.options ?? null,
-    explanation: question.explanation,
-    subject: question.subject,
-    topic: question.topic,
-    concept_id: question.conceptId,
-    difficulty: question.difficulty,
-    source_document_id: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(question.source.documentId) ? question.source.documentId : null,
-    source_document_name: question.source.documentName,
-    source_page: question.source.page,
-    source_excerpt: question.source.excerpt,
-    generation_status: question.generationStatus,
-    review_status: question.reviewStatus,
-    updated_at: new Date().toISOString(),
-  })));
-  if (questionsError) throw new Error(`Could not save quiz questions: ${questionsError.message}`);
-  const { error: answersError } = await supabase.from("quiz_question_answers").upsert(assignment.questions.map((question) => ({
-    question_id: question.id,
-    owner_id: assignment.ownerId,
-    correct_answer: question.correctAnswer,
-  })));
-  if (answersError) throw new Error(`Could not save quiz answer keys: ${answersError.message}`);
-  // Class targeting is best effort here: when the service-role key is not
-  // configured the assignment itself is still saved, just untargeted.
+  await dbQuery(
+    `insert into public.quiz_sets
+       (id, topic_id, owner_id, title, subject, topic, instructions, status,
+        learning_stage, available_from, due_at, published_at, visual_explanation, created_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14)
+     on conflict (id) do update
+       set topic_id = excluded.topic_id, title = excluded.title,
+           subject = excluded.subject, topic = excluded.topic,
+           instructions = excluded.instructions, status = excluded.status,
+           learning_stage = excluded.learning_stage,
+           available_from = excluded.available_from, due_at = excluded.due_at,
+           published_at = excluded.published_at,
+           visual_explanation = excluded.visual_explanation
+     where public.quiz_sets.owner_id = excluded.owner_id`,
+    [
+      assignment.id, assignment.topicId, assignment.ownerId, assignment.title,
+      assignment.subject, assignment.topic, assignment.instructions, assignment.status,
+      assignment.learningStage, assignment.availableFrom ?? null, assignment.dueAt ?? null,
+      assignment.publishedAt ?? null,
+      assignment.visualExplanation ? JSON.stringify(assignment.visualExplanation) : null,
+      assignment.createdAt,
+    ],
+  );
+  if (assignment.questions.length > 0) {
+    const questionValues = assignment.questions
+      .map((_, index) => {
+        const cols = Array.from({ length: 18 }, (_, col) => `$${index * 18 + col + 1}${col === 5 ? "::jsonb" : ""}`);
+        return `(${cols.join(", ")})`;
+      })
+      .join(", ");
+    const questionParams: unknown[] = [];
+    for (const question of assignment.questions) {
+      questionParams.push(
+        question.id, assignment.id, assignment.ownerId, question.type, question.prompt,
+        question.options ? JSON.stringify(question.options) : null,
+        question.explanation, question.subject, question.topic, question.conceptId,
+        question.difficulty,
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(question.source.documentId) ? question.source.documentId : null,
+        question.source.documentName, question.source.page, question.source.excerpt,
+        question.generationStatus, question.reviewStatus, new Date().toISOString(),
+      );
+    }
+    await dbQuery(
+      `insert into public.quiz_questions
+         (id, quiz_set_id, owner_id, question_type, prompt, options, explanation,
+          subject, topic, concept_id, difficulty, source_document_id,
+          source_document_name, source_page, source_excerpt, generation_status,
+          review_status, updated_at)
+       values ${questionValues}
+       on conflict (id) do update
+         set prompt = excluded.prompt, options = excluded.options,
+             explanation = excluded.explanation, subject = excluded.subject,
+             topic = excluded.topic, concept_id = excluded.concept_id,
+             difficulty = excluded.difficulty,
+             source_document_id = excluded.source_document_id,
+             source_document_name = excluded.source_document_name,
+             source_page = excluded.source_page,
+             source_excerpt = excluded.source_excerpt,
+             generation_status = excluded.generation_status,
+             review_status = excluded.review_status,
+             updated_at = excluded.updated_at
+       where public.quiz_questions.owner_id = excluded.owner_id`,
+      questionParams,
+    );
+    const answerValues = assignment.questions
+      .map((_, index) => `(${placeholders(3, index * 3 + 1)})`)
+      .join(", ");
+    const answerParams: unknown[] = [];
+    for (const question of assignment.questions) {
+      answerParams.push(question.id, assignment.ownerId, question.correctAnswer);
+    }
+    await dbQuery(
+      `insert into public.quiz_question_answers (question_id, owner_id, correct_answer)
+       values ${answerValues}
+       on conflict (question_id) do update
+         set correct_answer = excluded.correct_answer
+       where public.quiz_question_answers.owner_id = excluded.owner_id`,
+      answerParams,
+    );
+  }
+  // Class targeting is best effort here: if it fails the assignment itself
+  // is still saved, just untargeted.
   try {
     await setQuizSetClasses(assignment.id, assignment.classIds ?? []);
   } catch (targetingError) {
@@ -197,86 +289,111 @@ export async function saveAssignment(assignment: TeacherQuizSet): Promise<"datab
 }
 
 export async function listTeacherAssignments(ownerId: string): Promise<TeacherQuizSet[]> {
-  const supabase = await supabaseFor(ownerId);
-  if (!supabase) return (await readDemoState()).assignments.filter((assignment) => assignment.ownerId === ownerId);
-  const { data, error } = await supabase.from("quiz_sets").select("*, quiz_questions(*)").eq("owner_id", ownerId).order("created_at", { ascending: false });
-  if (error) throw new Error(`Could not read quiz sets: ${error.message}`);
-  const questionIds = (data ?? []).flatMap((row) => Array.isArray((row as Record<string, unknown>).quiz_questions) ? ((row as Record<string, unknown>).quiz_questions as Array<Record<string, unknown>>).map((question) => String(question.id)) : []);
-  const { data: answers, error: answersError } = questionIds.length > 0
-    ? await supabase.from("quiz_question_answers").select("question_id, correct_answer").in("question_id", questionIds)
-    : { data: [], error: null };
-  if (answersError) throw new Error(`Could not read quiz answer keys: ${answersError.message}`);
-  const answerById = new Map((answers ?? []).map((answer) => [String(answer.question_id), String(answer.correct_answer)]));
-  return Promise.all((data ?? []).map(async (row) => {
-    const record = row as Record<string, unknown>;
-    return {
-      id: String(record.id), topicId: String(record.topic_id ?? record.id), ownerId: String(record.owner_id), title: String(record.title), subject: String(record.subject), topic: String(record.topic), instructions: String(record.instructions ?? ""), status: record.status as TeacherQuizSet["status"], learningStage: record.learning_stage === "practice" ? "practice" : "diagnostic", createdAt: String(record.created_at), visualExplanation: parseVisualExplanation(record.visual_explanation),
-      publishedAt: typeof record.published_at === "string" ? record.published_at : undefined,
-      classIds: await getQuizSetClassIds(String(record.id)),
-      questions: Array.isArray(record.quiz_questions) ? record.quiz_questions.map((item) => ({ ...rowToQuestion(item as Record<string, unknown>), correctAnswer: answerById.get(String((item as Record<string, unknown>).id)) ?? "" })) : [],
-    };
-  }));
+  if (!useDatabase(ownerId)) return (await readDemoState()).assignments.filter((assignment) => assignment.ownerId === ownerId);
+  const rows = await dbQuery<Record<string, unknown>>(
+    `select ${QUIZ_SET_COLUMNS} from public.quiz_sets
+     where owner_id = $1
+     order by created_at desc`,
+    [ownerId],
+  ) ?? [];
+  if (rows.length === 0) return [];
+  const setIds = rows.map((row) => String(row.id));
+  const questionRows = await dbQuery<Record<string, unknown>>(
+    `select q.*, a.correct_answer
+     from public.quiz_questions q
+     left join public.quiz_question_answers a
+       on a.question_id = q.id and a.owner_id = $1
+     where q.owner_id = $1 and q.quiz_set_id in (${placeholders(setIds.length, 2)})`,
+    [ownerId, ...setIds],
+  ) ?? [];
+  const questionsBySet = new Map<string, GeneratedQuestion[]>();
+  for (const row of questionRows) {
+    const list = questionsBySet.get(String(row.quiz_set_id)) ?? [];
+    list.push(rowToQuestion(row));
+    questionsBySet.set(String(row.quiz_set_id), list);
+  }
+  const classIdsBySet = await getQuizSetClassIdsMap(setIds);
+  return rows.map((row) => rowToQuizSet(
+    row,
+    questionsBySet.get(String(row.id)) ?? [],
+    classIdsBySet.get(String(row.id)) ?? [],
+  ));
 }
 
 export async function listPublishedAssignments(demoMode = false): Promise<TeacherQuizSet[]> {
-  const supabase = demoMode ? createSupabaseAdminClient() : await supabaseFor();
-  if (demoMode && process.env.NEXT_PUBLIC_SUPABASE_URL && !supabase) {
-    throw new Error("SUPABASE_SERVICE_ROLE_KEY is required for demo students to read published topics when Supabase is configured.");
-  }
   const now = new Date().toISOString();
-  if (!supabase) {
+  if (!isNeonConfigured()) {
     const state = await readDemoState();
     return state.assignments.filter((assignment) => assignment.status === "published" && (!assignment.availableFrom || assignment.availableFrom <= now) && (!assignment.dueAt || assignment.dueAt >= now));
   }
-  const { data, error } = await supabase.from("quiz_sets").select("*, quiz_questions(*)").eq("status", "published").or(`available_from.is.null,available_from.lte.${now}`).or(`due_at.is.null,due_at.gte.${now}`).order("created_at", { ascending: false });
-  if (error) throw new Error(`Could not read published assignments: ${error.message}`);
-  return Promise.all((data ?? []).map(async (row) => {
-    const record = row as Record<string, unknown>;
-    return {
-      id: String(record.id), topicId: String(record.topic_id ?? record.id), ownerId: String(record.owner_id), title: String(record.title), subject: String(record.subject), topic: String(record.topic), instructions: String(record.instructions ?? ""), status: "published", learningStage: record.learning_stage === "practice" ? "practice" : "diagnostic", createdAt: String(record.created_at), visualExplanation: parseVisualExplanation(record.visual_explanation),
-      publishedAt: typeof record.published_at === "string" ? record.published_at : undefined,
-      classIds: await getQuizSetClassIds(String(record.id)),
-      // Do not select quiz_question_answers here. This is the student-safe path.
-      questions: Array.isArray(record.quiz_questions) ? record.quiz_questions.map((item) => rowToQuestion(item as Record<string, unknown>)) : [],
-    };
-  }));
+  // Demo students read published untargeted assignments only. A signed-in
+  // student also reads assignments targeted at a class they belong to.
+  let learnerId: string | null = null;
+  if (!demoMode) {
+    const session = await getStudentSession();
+    if (session?.mode === "authenticated") learnerId = session.id;
+  }
+  const rows = await dbQuery<Record<string, unknown>>(
+    `select ${QUIZ_SET_COLUMNS} from public.quiz_sets qs
+     where qs.status = 'published'
+       and (qs.available_from is null or qs.available_from <= now())
+       and (qs.due_at is null or qs.due_at >= now())
+       and (
+         not exists (select 1 from public.quiz_set_classes qc where qc.quiz_set_id = qs.id)
+         or ($1::text is not null and exists (
+           select 1 from public.quiz_set_classes qc
+           join public.class_members cm on cm.class_id = qc.class_id
+           where qc.quiz_set_id = qs.id and cm.learner_id = $1
+         ))
+       )
+     order by qs.created_at desc`,
+    [learnerId],
+  ) ?? [];
+  if (rows.length === 0) return [];
+  const setIds = rows.map((row) => String(row.id));
+  // Student-safe path: published questions only, answer keys never selected.
+  const questionRows = await dbQuery<Record<string, unknown>>(
+    `select * from public.quiz_questions
+     where review_status = 'published'
+       and quiz_set_id in (${placeholders(setIds.length)})`,
+    setIds,
+  ) ?? [];
+  const questionsBySet = new Map<string, GeneratedQuestion[]>();
+  for (const row of questionRows) {
+    const list = questionsBySet.get(String(row.quiz_set_id)) ?? [];
+    list.push(rowToQuestion(row));
+    questionsBySet.set(String(row.quiz_set_id), list);
+  }
+  const classIdsBySet = await getQuizSetClassIdsMap(setIds);
+  return rows.map((row) => rowToQuizSet(
+    row,
+    questionsBySet.get(String(row.id)) ?? [],
+    classIdsBySet.get(String(row.id)) ?? [],
+  ));
 }
 
 export async function getAssignmentForAttempt(assignmentId: string, learnerId: string, demoMode = false): Promise<TeacherQuizSet | null> {
+  // listPublishedAssignments applies the full visibility predicate
+  // (published + window + class targeting for this learner, untargeted
+  // only for demo). Anything not visible there is not attemptable.
   const assignment = (await listPublishedAssignments(demoMode)).find((item) => item.id === assignmentId) ?? null;
   if (!assignment) return null;
-  if (demoMode) {
-    const admin = createSupabaseAdminClient();
-    if (!admin) return assignment;
-    const { data: rows, error: questionError } = await admin.from("quiz_questions").select("*").eq("quiz_set_id", assignmentId).eq("review_status", "published");
-    if (questionError) throw new Error(`Could not load grading questions: ${questionError.message}`);
-    const ids = (rows ?? []).map((row) => String(row.id));
-    const { data: keys, error: keyError } = await admin.from("quiz_question_answers").select("question_id, correct_answer").in("question_id", ids);
-    if (keyError) throw new Error(`Could not load grading answer keys: ${keyError.message}`);
-    const keyById = new Map((keys ?? []).map((key) => [String(key.question_id), String(key.correct_answer)]));
-    return { ...assignment, questions: (rows ?? []).map((row) => ({ ...rowToQuestion(row as Record<string, unknown>), correctAnswer: keyById.get(String(row.id)) ?? "" })) };
-  }
-  const supabase = await supabaseFor(learnerId);
-  if (!supabase) return assignment;
-  // The database policy is the final authorization boundary. This check keeps the
-  // API from accidentally returning a draft if a query is changed later.
-  const { data, error } = await supabase.from("quiz_sets").select("id").eq("id", assignmentId).eq("status", "published").maybeSingle();
-  if (error) throw new Error(`Could not authorize assignment: ${error.message}`);
-  if (!data) return null;
-  const admin = createSupabaseAdminClient();
-  if (!admin) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required for server-side quiz grading.");
-  const { data: rows, error: questionError } = await admin.from("quiz_questions").select("*").eq("quiz_set_id", assignmentId).eq("review_status", "published");
-  if (questionError) throw new Error(`Could not load grading questions: ${questionError.message}`);
-  const ids = (rows ?? []).map((row) => String(row.id));
-  const { data: keys, error: keyError } = await admin.from("quiz_question_answers").select("question_id, correct_answer").in("question_id", ids);
-  if (keyError) throw new Error(`Could not load grading answer keys: ${keyError.message}`);
-  const keyById = new Map((keys ?? []).map((key) => [String(key.question_id), String(key.correct_answer)]));
-  return { ...assignment, questions: (rows ?? []).map((row) => ({ ...rowToQuestion(row as Record<string, unknown>), correctAnswer: keyById.get(String(row.id)) ?? "" })) };
+  if (!isNeonConfigured()) return assignment;
+  void learnerId;
+  // Grading path (server-only): published questions with their answer keys.
+  // The keys stay on the server; callers grade and return scores, not keys.
+  const rows = await dbQuery<Record<string, unknown>>(
+    `select q.*, a.correct_answer
+     from public.quiz_questions q
+     left join public.quiz_question_answers a on a.question_id = q.id
+     where q.quiz_set_id = $1 and q.review_status = 'published'`,
+    [assignmentId],
+  ) ?? [];
+  return { ...assignment, questions: rows.map((row) => rowToQuestion(row)) };
 }
 
 export async function saveAttempt(attempt: AttemptRecord, demoMode = false): Promise<{ saved: boolean; attempt: AttemptRecord }> {
-  const supabase = demoMode ? null : await supabaseFor(attempt.learnerId);
-  if (!supabase) {
+  if (demoMode || !isNeonConfigured()) {
     const state = await readDemoState();
     const duplicate = state.attempts.find((item) => item.id === attempt.id);
     if (duplicate) return { saved: false, attempt: duplicate };
@@ -284,26 +401,61 @@ export async function saveAttempt(attempt: AttemptRecord, demoMode = false): Pro
     await writeDemoState(state);
     return { saved: true, attempt };
   }
-  const { data, error } = await supabase.from("quiz_attempts").upsert({
-    id: attempt.id,
-    quiz_set_id: attempt.assignmentId,
-    learner_id: attempt.learnerId,
-    learning_stage: attempt.learningStage ?? "diagnostic",
-    submitted_at: attempt.submittedAt,
-    score: attempt.score,
-    total: attempt.total,
-  }, { onConflict: "id", ignoreDuplicates: true }).select("id").maybeSingle();
-  if (error) throw new Error(`Could not save quiz attempt: ${error.message}`);
-  if (!data) return { saved: false, attempt };
-  const { error: responseError } = await supabase.from("quiz_responses").upsert(attempt.responses.map((response) => ({ attempt_id: attempt.id, question_id: response.questionId, response: response.response, is_correct: response.correct, topic: response.topic, difficulty: response.difficulty, concept_id: response.conceptId })));
-  if (responseError) throw new Error(`Could not save quiz responses: ${responseError.message}`);
+  // Insert only when the quiz set is published and visible to this learner
+  // (untargeted, or targeted at a class they belong to).
+  const inserted = await dbQuery<{ id: unknown }>(
+    `insert into public.quiz_attempts
+       (id, quiz_set_id, learner_id, learning_stage, submitted_at, score, total)
+     select $1, $2, $3, $4, $5, $6, $7
+     where exists (
+       select 1 from public.quiz_sets qs
+       where qs.id = $2 and qs.status = 'published'
+         and (
+           not exists (select 1 from public.quiz_set_classes qc where qc.quiz_set_id = qs.id)
+           or exists (
+             select 1 from public.quiz_set_classes qc
+             join public.class_members cm on cm.class_id = qc.class_id
+             where qc.quiz_set_id = qs.id and cm.learner_id = $3
+           )
+         )
+     )
+     on conflict (id) do nothing
+     returning id`,
+    [attempt.id, attempt.assignmentId, attempt.learnerId, attempt.learningStage ?? "diagnostic", attempt.submittedAt, attempt.score, attempt.total],
+  );
+  if (!inserted?.[0]) {
+    const existing = await dbQuery<{ id: unknown }>(
+      "select id from public.quiz_attempts where id = $1 and learner_id = $2",
+      [attempt.id, attempt.learnerId],
+    );
+    if (existing?.[0]) return { saved: false, attempt };
+    throw new Error("This assignment is not available for your account.");
+  }
+  if (attempt.responses.length > 0) {
+    const values = attempt.responses
+      .map((_, index) => `(${placeholders(7, index * 7 + 1)})`)
+      .join(", ");
+    const params: unknown[] = [];
+    for (const response of attempt.responses) {
+      params.push(attempt.id, response.questionId, response.response, response.correct, response.topic, response.difficulty, response.conceptId);
+    }
+    await dbQuery(
+      `insert into public.quiz_responses
+         (attempt_id, question_id, response, is_correct, topic, difficulty, concept_id)
+       values ${values}
+       on conflict (attempt_id, question_id) do update
+         set response = excluded.response, is_correct = excluded.is_correct,
+             topic = excluded.topic, difficulty = excluded.difficulty,
+             concept_id = excluded.concept_id`,
+      params,
+    );
+  }
   return { saved: true, attempt };
 }
 
 export async function listTeacherLearningRecords(ownerId: string): Promise<Array<{ student: { id: string; email: string; createdAt: string; lastActivityAt: string }; attempts: AttemptRecord[]; events: StudentLearningEvent[] }>> {
   const profiles = await listDemoStudentProfiles();
-  const supabase = await supabaseFor(ownerId);
-  if (!supabase) {
+  if (!useDatabase(ownerId)) {
     const state = await readDemoState();
     const assignments = state.assignments.filter((assignment) => assignment.ownerId === ownerId);
     const assignmentIds = new Set(assignments.map((assignment) => assignment.id));
@@ -317,35 +469,52 @@ export async function listTeacherLearningRecords(ownerId: string): Promise<Array
     });
   }
 
-  const { data: quizRows, error: quizError } = await supabase.from("quiz_sets").select("id").eq("owner_id", ownerId);
-  if (quizError) throw new Error(`Could not read teacher topics: ${quizError.message}`);
-  const quizIds = (quizRows ?? []).map((row) => String(row.id));
+  const quizRows = await dbQuery<{ id: unknown }>(
+    "select id from public.quiz_sets where owner_id = $1",
+    [ownerId],
+  ) ?? [];
+  const quizIds = quizRows.map((row) => String(row.id));
   if (quizIds.length === 0) return [];
-  const { data: attemptRows, error: attemptError } = await supabase.from("quiz_attempts").select("*").in("quiz_set_id", quizIds).order("submitted_at", { ascending: false });
-  if (attemptError) throw new Error(`Could not read teacher attempts: ${attemptError.message}`);
-  const { data: eventRows, error: eventError } = await supabase.from("student_learning_events").select("*").in("quiz_set_id", quizIds).order("occurred_at", { ascending: false });
-  if (eventError) throw new Error(`Could not read student learning events: ${eventError.message}`);
-  const learnerIds = [...new Set([...(attemptRows ?? []).map((row) => String(row.learner_id)), ...(eventRows ?? []).map((row) => String(row.learner_id))])];
-  const attemptIds = (attemptRows ?? []).map((row) => String(row.id));
-  const [{ data: responseRows, error: responseError }, { data: profileRows, error: profileError }] = await Promise.all([
-    attemptIds.length ? supabase.from("quiz_responses").select("*").in("attempt_id", attemptIds) : Promise.resolve({ data: [], error: null }),
-    learnerIds.length ? supabase.from("student_profiles").select("id,email,created_at,last_activity_at").in("id", learnerIds) : Promise.resolve({ data: [], error: null }),
-  ]);
-  if (responseError) throw new Error(`Could not read teacher responses: ${responseError.message}`);
-  if (profileError) throw new Error(`Could not read teacher student profiles: ${profileError.message}`);
+  const attemptRows = await dbQuery<Record<string, unknown>>(
+    `select * from public.quiz_attempts
+     where quiz_set_id in (${placeholders(quizIds.length)})
+     order by submitted_at desc`,
+    quizIds,
+  ) ?? [];
+  const eventRows = await dbQuery<Record<string, unknown>>(
+    `select * from public.student_learning_events
+     where quiz_set_id in (${placeholders(quizIds.length)})
+     order by occurred_at desc`,
+    quizIds,
+  ) ?? [];
+  const learnerIds = [...new Set([...attemptRows.map((row) => String(row.learner_id)), ...eventRows.map((row) => String(row.learner_id))])];
+  const attemptIds = attemptRows.map((row) => String(row.id));
+  const responseRows = attemptIds.length
+    ? await dbQuery<Record<string, unknown>>(
+      `select * from public.quiz_responses where attempt_id in (${placeholders(attemptIds.length)})`,
+      attemptIds,
+    ) ?? []
+    : [];
+  const profileRows = learnerIds.length
+    ? await dbQuery<Record<string, unknown>>(
+      `select id, email, created_at, last_activity_at from public.student_profiles
+       where id in (${placeholders(learnerIds.length)})`,
+      learnerIds,
+    ) ?? []
+    : [];
   const responsesByAttempt = new Map<string, AttemptRecord["responses"]>();
-  for (const row of responseRows ?? []) {
+  for (const row of responseRows) {
     const attemptId = String(row.attempt_id);
     const response = { questionId: String(row.question_id), response: String(row.response), correct: Boolean(row.is_correct), topic: String(row.topic), difficulty: String(row.difficulty), conceptId: typeof row.concept_id === "string" ? row.concept_id : null };
     responsesByAttempt.set(attemptId, [...(responsesByAttempt.get(attemptId) ?? []), response]);
   }
-  const attempts: AttemptRecord[] = (attemptRows ?? []).map((row) => ({
+  const attempts: AttemptRecord[] = attemptRows.map((row) => ({
     id: String(row.id), assignmentId: String(row.quiz_set_id), learnerId: String(row.learner_id), submittedAt: String(row.submitted_at),
     score: Number(row.score), total: Number(row.total), learningStage: row.learning_stage === "practice" ? "practice" as const : "diagnostic" as const,
     responses: responsesByAttempt.get(String(row.id)) ?? [],
   }));
-  const profileById = new Map((profileRows ?? []).map((row) => [String(row.id), { id: String(row.id), email: String(row.email), createdAt: String(row.created_at), lastActivityAt: String(row.last_activity_at) }]));
-  const events: StudentLearningEvent[] = (eventRows ?? []).map((row) => ({
+  const profileById = new Map(profileRows.map((row) => [String(row.id), { id: String(row.id), email: String(row.email), createdAt: String(row.created_at), lastActivityAt: String(row.last_activity_at) }]));
+  const events: StudentLearningEvent[] = eventRows.map((row) => ({
     id: String(row.id), learnerId: String(row.learner_id), assignmentId: row.quiz_set_id ? String(row.quiz_set_id) : "", topicId: row.topic_id ? String(row.topic_id) : "",
     type: row.event_type as StudentLearningEvent["type"], conceptId: typeof row.concept_id === "string" ? row.concept_id : undefined,
     occurredAt: String(row.occurred_at), metadata: row.metadata as StudentLearningEvent["metadata"],
@@ -398,21 +567,26 @@ function rowToAttempt(row: Record<string, unknown>, responses: Array<Record<stri
 }
 
 export async function listLearnerAttempts(learnerId: string, demoMode = false): Promise<AttemptRecord[]> {
-  const supabase = demoMode ? null : await supabaseFor(learnerId);
-  if (!supabase) return (await readDemoState()).attempts.filter((attempt) => attempt.learnerId === learnerId).sort((left, right) => right.submittedAt.localeCompare(left.submittedAt));
-  const { data: attempts, error } = await supabase.from("quiz_attempts").select("*").eq("learner_id", learnerId).order("submitted_at", { ascending: false });
-  if (error) throw new Error(`Could not read student attempts: ${error.message}`);
-  const attemptIds = (attempts ?? []).map((attempt) => String(attempt.id));
-  const { data: responses, error: responseError } = attemptIds.length > 0
-    ? await supabase.from("quiz_responses").select("*").in("attempt_id", attemptIds)
-    : { data: [], error: null };
-  if (responseError) throw new Error(`Could not read student responses: ${responseError.message}`);
+  if (demoMode || !isNeonConfigured()) return (await readDemoState()).attempts.filter((attempt) => attempt.learnerId === learnerId).sort((left, right) => right.submittedAt.localeCompare(left.submittedAt));
+  const attemptRows = await dbQuery<Record<string, unknown>>(
+    `select * from public.quiz_attempts
+     where learner_id = $1
+     order by submitted_at desc`,
+    [learnerId],
+  ) ?? [];
+  const attemptIds = attemptRows.map((attempt) => String(attempt.id));
+  const responseRows = attemptIds.length > 0
+    ? await dbQuery<Record<string, unknown>>(
+      `select * from public.quiz_responses where attempt_id in (${placeholders(attemptIds.length)})`,
+      attemptIds,
+    ) ?? []
+    : [];
   const responsesByAttempt = new Map<string, Array<Record<string, unknown>>>();
-  for (const response of responses ?? []) {
+  for (const response of responseRows) {
     const attemptId = String(response.attempt_id);
-    responsesByAttempt.set(attemptId, [...(responsesByAttempt.get(attemptId) ?? []), response as Record<string, unknown>]);
+    responsesByAttempt.set(attemptId, [...(responsesByAttempt.get(attemptId) ?? []), response]);
   }
-  return (attempts ?? []).map((attempt) => rowToAttempt(attempt as Record<string, unknown>, responsesByAttempt.get(String(attempt.id)) ?? []));
+  return attemptRows.map((attempt) => rowToAttempt(attempt, responsesByAttempt.get(String(attempt.id)) ?? []));
 }
 
 export type { AttemptRecord };
