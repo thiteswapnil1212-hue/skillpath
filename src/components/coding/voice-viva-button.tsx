@@ -62,7 +62,7 @@ export function VoiceVivaButton({
     const Ctor = recognitionConstructor();
     if (!Ctor) {
       setSupported(false);
-      setMessage("Voice typing is not supported in this browser — type your answer instead.");
+      setMessage("Voice typing isn't supported here — type your answer instead.");
       return;
     }
     const recognition = new Ctor();
