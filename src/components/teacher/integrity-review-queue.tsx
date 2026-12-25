@@ -68,7 +68,6 @@ export function IntegrityReviewQueue() {
         <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#b35c53]/35 bg-[#3b211f]/70 text-[#ffb3aa]"><ShieldAlert size={18} /></span>
         <div><p className="eyebrow text-[#ffb3aa]">Integrity review</p><h2 className="mt-2 text-2xl font-semibold tracking-[-.04em] text-ink">Flagged for review</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Review session evidence in context and jump directly to the moment that created the signal.</p></div>
       </div>
-      <Badge tone="gray">LOCAL REVIEW QUEUE</Badge>
       <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-muted"><input type="checkbox" checked={showSamples} onChange={(event) => setShowSamples(event.target.checked)} className="accent-[#e8bd64]" /> Show sample sessions</label>
     </div>
     <div className="mx-5 mt-5 rounded-xl border border-white/10 bg-white/[.025] px-4 py-3 text-xs leading-5 text-muted sm:mx-7"><strong className="text-ink">Trainer note:</strong> Signals are evidence, not verdicts.</div>
@@ -78,7 +77,7 @@ export function IntegrityReviewQueue() {
         return <details key={row.key} className="group py-3">
           <summary className="flex w-full cursor-pointer list-none flex-wrap items-center gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-white/[.035] [&::-webkit-details-marker]:hidden">
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#3b211f]/70 text-[#ffb3aa]"><Flag size={15} /></span>
-            <span className="min-w-[150px] flex-1"><span className="flex flex-wrap items-center gap-2"><strong className="text-sm text-ink">{row.session.learnerName}</strong><Badge tone="gray">{row.session.isSample ? "SAMPLE DATA" : "LOCAL SESSION"}</Badge></span><span className="mt-1 block font-mono text-[11px] text-muted">Session {row.session.sessionId.slice(0, 8)}</span></span>
+            <span className="min-w-[150px] flex-1"><span className="flex flex-wrap items-center gap-2"><strong className="text-sm text-ink">{row.session.learnerName}</strong><Badge tone="gray">{row.session.isSample ? "SAMPLE" : "SESSION"}</Badge></span><span className="mt-1 block font-mono text-[11px] text-muted">Session {row.session.sessionId.slice(0, 8)}</span></span>
             <span className="min-w-[150px] text-xs font-semibold text-[#f0c0b8]">{signalLabel(row.signal.kind)}</span>
             <span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.12em] ${row.signal.severity === "review" ? "border-[#b35c53]/45 bg-[#3b211f]/70 text-[#ffb3aa]" : "border-white/10 bg-white/[.04] text-white/55"}`}>{row.signal.severity}</span>
             <time dateTime={row.signal.occurredAt} className="w-full text-[11px] tabular-nums text-white/40 sm:w-auto">{formatTimestamp(row.signal.occurredAt)}</time>
