@@ -6,7 +6,7 @@ SkillPath is an adaptive coding-learning workspace for students and teachers. It
 
 **Live demo:** https://skillpath-rose.vercel.app/ (demo mode, no account needed) · Team deployment: https://devkraft-black.vercel.app/
 
-The public demo runs without any configuration: a clearly labelled demo learner with sample progress, 30 coding missions across 6 concepts in 3 languages, and local browser execution. Real accounts, classes, and persistent analytics need the Supabase environment variables below — until they are set, those surfaces stay in demo mode and say so.
+The public demo runs without any configuration: a clearly labelled demo learner with sample progress, 30 coding missions across 6 concepts in 3 languages, and local browser execution. Real accounts, classes, and persistent analytics need the Neon environment variables below — until they are set, those surfaces stay in demo mode and say so.
 
 ## Screenshots
 
@@ -84,20 +84,20 @@ flowchart LR
     Teacher --> Gen["Question generation<br/>Gemini doc understanding"]
     Gen --> Review["Review queue<br/>drafts → human review → publish"]
     App --> Local["Local storage<br/>arena event timeline + replay<br/>.data/ (local dev only)"]
-    App --> DB["Supabase (optional)<br/>learner_mastery table"]
+    App --> DB["Neon Postgres + Auth (optional)<br/>learner_mastery table"]
 ```
 
 Where data lives:
 
 - **Browser local storage** — arena attempt event timelines and the replay scrubber.
-- **`.data/learner-mastery/`** — assessment mastery on local development only, written after a local learner completes activity. Production requires Supabase and never treats that directory as durable storage.
-- **`.data/teacher-portal/state.json`** — teacher drafts on local development only, when Supabase is not configured.
-- **Supabase `learner_mastery` table** — durable mastery storage when credentials are configured (migration: `supabase/migrations/20261016000000_create_learner_mastery.sql`).
+- **`.data/learner-mastery/`** — assessment mastery on local development only, written after a local learner completes activity. Production requires Neon and never treats that directory as durable storage.
+- **`.data/teacher-portal/state.json`** — teacher drafts on local development only, when Neon is not configured.
+- **Neon `learner_mastery` table** — durable mastery storage when Neon is configured (migration: `db/migrations/0001_skillpath_neon.sql`).
 - **Anonymous learner cookie** — a local-development identity, not authentication. There is no sign-in system beyond the `/login` page surface; do not treat the cookie as an account.
 
-## Database schema (Supabase)
+## Database schema (Neon)
 
-Supabase is optional: without credentials the server persists mastery and teacher state to the ignored `.data/` directory (local development only). When Supabase is configured, durable storage is 11 tables across 7 migrations in `supabase/migrations/`, all with row-level security enabled.
+Neon is optional: without the three Neon environment variables the server persists mastery and teacher state to the ignored `.data/` directory (local development only) and the public demo keeps working. When Neon is configured, durable storage is 15 tables from `db/migrations/0001_skillpath_neon.sql`; every query is server-side and scoped by the verified session user id with bound parameters (the old row-level-security policies are SQL predicates in the app code).
 
 ```mermaid
 erDiagram
@@ -105,18 +105,18 @@ erDiagram
         uuid id PK
     }
     learner_mastery {
-        uuid learner_id PK "cookie UUID or auth.uid()"
+        text learner_id PK "cookie UUID or Neon Auth user id"
         jsonb mastery
         timestamptz updated_at
     }
     learner_viva_attempts {
-        uuid learner_id PK "cookie UUID or auth.uid()"
+        text learner_id PK "cookie UUID or Neon Auth user id"
         text mission_id PK
         timestamptz counted_at
     }
     teacher_documents {
         uuid id PK
-        uuid owner_id FK "auth.users"
+        text owner_id "Neon Auth user id"
         text name
         text mime_type
         text status "processing / ready / failed"
@@ -126,7 +126,7 @@ erDiagram
     teacher_document_chunks {
         text id PK
         uuid document_id FK
-        uuid owner_id FK "auth.users"
+        text owner_id "Neon Auth user id"
         text content
         int page_number
         text topic
@@ -135,7 +135,7 @@ erDiagram
     }
     quiz_sets {
         uuid id PK
-        uuid owner_id FK "auth.users"
+        text owner_id "Neon Auth user id"
         text title
         text subject
         text topic
@@ -151,7 +151,7 @@ erDiagram
     quiz_questions {
         text id PK
         uuid quiz_set_id FK
-        uuid owner_id FK "auth.users"
+        text owner_id "Neon Auth user id"
         text question_type "mcq / short-answer"
         text prompt
         jsonb options
@@ -164,7 +164,7 @@ erDiagram
     }
     quiz_question_answers {
         text question_id PK "FK quiz_questions"
-        uuid owner_id FK "auth.users"
+        text owner_id "Neon Auth user id"
         text correct_answer
     }
     quiz_attempts {
@@ -221,13 +221,13 @@ erDiagram
 
 Notes on the schema, all read from the migrations:
 
-- **Anonymous vs authenticated identity.** `learner_mastery.learner_id`, `learner_viva_attempts.learner_id`, and `student_learning_events.learner_id` are plain `uuid` columns with no foreign key: for anonymous learners they hold the UUID from the learner cookie (`x-learner-id` header); for signed-in learners they hold `auth.uid()`. Only `quiz_attempts.learner_id` and `student_profiles.id` are declared foreign keys to `auth.users(id)`.
+- **Anonymous vs authenticated identity.** `learner_id`, `owner_id`, and `student_profiles.id` are plain `text` columns with no foreign key to Neon Auth: for anonymous learners they hold the UUID from the learner cookie; for signed-in learners and teachers they hold the Neon Auth user id. Demo identities never write database rows.
 - **Viva mastery is claimed once.** `learner_viva_attempts` has primary key `(learner_id, mission_id)` — one counted viva per learner per mission.
-- **Answer keys are teacher-only.** `quiz_question_answers` holds `correct_answer` per question; students never receive it — the question endpoint returns only prompts and choices, and RLS restricts the answers table to the owning teacher.
+- **Answer keys are teacher-only.** `quiz_question_answers` holds `correct_answer` per question; students never receive it — the question endpoint returns only prompts and choices, and only the teacher path and the server-side grading path select the answers table.
 - **Grounding is traceable.** Every `quiz_questions` row records its source document, page, and excerpt (`source_document_id`, `source_page`, `source_excerpt`) plus `generation_status` (`grounded` / `needs-review`).
 - **Learning stages.** `quiz_sets` and `quiz_attempts` carry `learning_stage` (`diagnostic` / `practice`); `student_learning_events` records the learner journey (`topic_opened`, `diagnostic_completed`, `explanation_viewed`, `concept_revisited`, `practice_completed`, `topic_completed`).
 - **Original uploads are not kept.** Teacher documents store extracted chunks only; the `teacher_document_chunks` table comment states the original uploaded binaries are not retained.
-- `auth_users` in the diagram is Supabase Auth's built-in `auth.users` table, not a migration in this repo.
+- `auth_users` in the diagram is Neon Auth's managed user table, not a migration in this repo; `student_profiles.role` is the granted workspace role (admin SQL grant, see `docs/SETUP.md`).
 
 ## Tech stack
 
@@ -237,7 +237,7 @@ Notes on the schema, all read from the migrations:
 | Styling | Tailwind CSS 3.4.17 · PostCSS · Autoprefixer |
 | Editor | `@monaco-editor/react` 4.7.0 |
 | Code execution | Pyodide Web Worker (local, pinned; Pyodide is not an npm dependency) · JDoodle / Judge0 optional, disabled by default |
-| Data | `@supabase/ssr` 0.7.0 · `@supabase/supabase-js` 2.57.4 (both optional) |
+| Data | `@neondatabase/serverless` · `@neon/auth` (Neon Postgres + Managed Better Auth, optional) |
 | Validation | Zod 3.25 |
 | UI | Framer Motion 14.3.0 · `lucide-react` 0.468.0 · Three.js 0.186.1 / `@react-three/fiber` 9.8.1 |
 | Tests | Vitest 3.2.4 · `tsc --noEmit` typecheck · ESLint 9.39.0 |
@@ -252,7 +252,7 @@ flowchart TB
     Teacher([Teacher browser]) --> Vercel
     Vercel --> Pyodide["Pyodide Web Worker<br/>public/pyodide-worker.js · pinned<br/>Python runs in the browser"]
     Vercel --> Local["Browser localStorage<br/>arena event timeline + replay"]
-    Vercel --> Supabase["Supabase Postgres + Auth<br/>11 tables · RLS enabled on all<br/>public key in browser · service-role key server-only"]
+    Vercel --> Neon["Neon Postgres + Auth<br/>15 tables · server-only queries<br/>session-scoped SQL predicates"]
     Vercel --> Gemini["Gemini — server routes only<br/>teacher document understanding"]
     Vercel --> Ollama["Ollama — optional fallback<br/>OLLAMA_BASE_URL · OLLAMA_MODEL"]
     Vercel --> JDoodle["JDoodle / Judge0<br/>disabled by default · JDOODLE_EXECUTION_ENABLED=true opt-in"]
@@ -260,7 +260,7 @@ flowchart TB
 ```
 
 - **Live demo** runs on Vercel at https://skillpath-rose.vercel.app/ in demo mode (no env vars); the team deployment is https://devkraft-black.vercel.app/.
-- **Supabase is optional.** Without credentials the app runs locally with `.data/` files; with credentials it uses Postgres + Auth. The browser uses the Supabase public key; authoritative grading uses the server-only `SUPABASE_SERVICE_ROLE_KEY`, because student RLS must never expose answer keys.
+- **Neon is optional.** Without `DATABASE_URL`, `NEON_AUTH_BASE_URL`, and `NEON_AUTH_COOKIE_SECRET` the app runs in demo mode with `.data/` files; with all three set it uses Neon Postgres + Managed Better Auth. All database access is server-only; authoritative grading reads answer keys on the server, never in a student-facing response.
 - **Python runs in the browser** via the pinned Pyodide Web Worker (`public/pyodide-worker.js`). JDoodle / Judge0 are disabled by default and only opt in with `JDOODLE_EXECUTION_ENABLED=true` plus server-side credentials; arena execution through JDoodle has a 12-second request timeout.
 - **Teacher document understanding** uses Gemini from server routes only (`GEMINI_API_KEY`), with Ollama (`OLLAMA_BASE_URL`, `OLLAMA_MODEL`) as an optional fallback when Gemini is unavailable or fails output/grounding validation. PDFs/PPTX still require Gemini for extraction.
 
@@ -274,7 +274,7 @@ flowchart TB
 - Arena attempts keep an event timeline in browser local storage and show a replay scrubber with integrity signals explicitly flagged for human review.
 - Submitting a solution reveals an explanation viva generated from the submitted identifiers — even when the hidden tests fail or the execution provider is disabled; heuristic answers update mastery without sending source to an external API.
 - Grounded mentor: keyword retrieval over 6 concept notes with deterministic heuristics; a generated explanation appears only when a model is configured server-side and its answer stays inside the retrieved notes, otherwise the mentor abstains honestly.
-- Typed domain and API contracts, Supabase SSR/browser client helpers, and adaptive-learning unit tests.
+- Typed domain and API contracts, Neon server client helpers, and adaptive-learning unit tests.
 
 ## Start locally
 
@@ -286,7 +286,7 @@ npm run dev
 
 Then open `http://localhost:3000`. On Windows PowerShell, use `Copy-Item .env.example .env.local` instead of `cp`.
 
-Local development can run without Supabase.
+Local development can run without Neon.
 
 ## Quality checks
 
@@ -301,9 +301,9 @@ Tests are written but CI is not wired yet: adding `.github/workflows/ci.yml` (ch
 
 ## Integrations and planned work
 
-- Supabase credentials are optional. When configured, assessment mastery uses the `learner_mastery` table defined in `supabase/migrations/20261016000000_create_learner_mastery.sql`; otherwise the server writes only user-created records under the ignored `.data/` directory. The anonymous learner cookie is a local development identity, not authentication.
+- Neon configuration is optional. When configured, assessment mastery uses the `learner_mastery` table defined in `db/migrations/0001_skillpath_neon.sql`; otherwise the server writes only user-created records under the ignored `.data/` directory. The anonymous learner cookie is a local development identity, not authentication.
 - JDoodle execution is disabled unless `JDOODLE_EXECUTION_ENABLED=true` and server-side credentials are present. This opts the public demo routes into potentially billable code execution; add authentication and deployment-backed rate/quota controls before enabling it on an internet-facing deployment. Judge0 remains optional and must be verified before use.
-- Teacher PDF/TXT/Markdown/CSV uploads use server-only Gemini document understanding plus keyword RAG. Generated questions are Zod-validated, source-linked, saved as drafts, and publishable only after review. Supabase deployments need `GEMINI_API_KEY` and the server-only `SUPABASE_SERVICE_ROLE_KEY` for authoritative grading; without Supabase, the same workflow persists to ignored `.data/teacher-portal/state.json` for local development.
+- Teacher PDF/TXT/Markdown/CSV uploads use server-only Gemini document understanding plus keyword RAG. Generated questions are Zod-validated, source-linked, saved as drafts, and publishable only after review. Neon deployments need `GEMINI_API_KEY` for document understanding; authoritative grading reads answer keys server-side from Neon. Without Neon, the same workflow persists to ignored `.data/teacher-portal/state.json` for local development.
 - Teacher notes can be pasted or uploaded as TXT, Markdown, PDF, or PPTX; every source uses the grounded Gemini route. Published assignments can also carry a validated visual explanation that appears as a diagram on `/learn`.
 - RAG is keyword retrieval in this first version, not embeddings or a vector database. Fine-tuning is intentionally not used: teacher material changes per course and retrieval provides the grounding boundary.
 - Session replay, code viva, persistent analytics, and validated adaptive-model parameters remain future work.
@@ -317,24 +317,24 @@ src/app/            Next.js pages and API routes
                     api/ · arena/ · assessment/ · learn/ · login/ · student/ · teacher/
 src/components/     Landing, learning, coding, student, and teacher UI
 src/features/       Adaptive learning (BKT, concept graph, missions) and assessments
-src/lib/            Shared helpers (incl. Supabase SSR/browser clients)
+src/lib/            Shared helpers (incl. Neon server client + auth)
 src/config/         App configuration
 src/data/           Concept notes and demo data
 src/types/          Typed domain and API contracts
 public/            favicon.png · js-worker.js · pyodide-worker.js
-supabase/          SQL migrations for durable storage
+db/migrations/    SQL migration for durable Neon storage
 docs/              Architecture, API contracts, setup, and team workflow
 ```
 
 ## Honest limits
 
-- **Accounts are code-complete but not live on the demo.** Supabase email auth, classes, and analytics need `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` in Vercel plus the Phase 2 migration applied in Supabase. Teacher role is granted server-side only (`app_metadata.role`); a self-chosen teacher role at signup is a request, not a grant.
+- **Accounts are code-complete but not live on the demo.** Neon Auth email accounts, classes, and analytics need `DATABASE_URL`, `NEON_AUTH_BASE_URL`, and `NEON_AUTH_COOKIE_SECRET` in Vercel plus `db/migrations/0001_skillpath_neon.sql` applied in Neon. Teacher role is granted by admin SQL only (`student_profiles.role`); a self-chosen teacher role at signup is a request (`requested_role`), not a grant.
 - **Demo data is labelled.** The demo learner's sample progress is marked DEMO MODE everywhere; real surfaces show honest empty states until real activity is recorded. No testimonials, user counts, or leaderboards.
 - **No remote code execution on the live demo.** JDoodle and Judge0 are disabled unless explicitly configured with server-side credentials; Python runs locally in the browser via Pyodide.
 - **No embeddings, vector database, or fine-tuning.** RAG is keyword retrieval; the mentor is deterministic heuristics.
 - **No generated explanations connected by default.** The viva is generated from submitted identifiers with heuristic answers.
 - **Mastery is an estimate.** BKT parameters are illustrative and uncalibrated (no real learner data yet); the check-in is practice, not a validated assessment.
-- **Supabase is optional and local-first.** Without it, mastery and teacher state live in the ignored `.data/` directory, which is not durable storage.
+- **Neon is optional and local-first.** Without it, mastery and teacher state live in the ignored `.data/` directory, which is not durable storage.
 
 ## Team
 
