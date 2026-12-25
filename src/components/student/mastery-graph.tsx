@@ -81,7 +81,7 @@ export function MasteryGraph({ learnerId: initialLearnerId }: { learnerId?: stri
       <section aria-label="Mastery over time" className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
         <h2 className="text-sm font-bold text-ink">Mastery over time</h2>
         <p className="mt-2 text-xs leading-5 text-muted">
-          No graph yet — it is drawn from your real saved mastery estimates in this browser, and they have not changed across visits yet.{" "}
+          Your progress graph will appear here as your mastery changes across visits.{" "}
           <Link href="/assessment" className="font-bold text-brand underline underline-offset-4">Take the check-in</Link>{" "}
           or practise a mission, then come back.
         </p>
@@ -102,13 +102,13 @@ export function MasteryGraph({ learnerId: initialLearnerId }: { learnerId?: stri
     <section aria-label="Mastery over time" className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-bold text-ink">Mastery over time</h2>
-        <p className="text-[11px] font-semibold text-muted">Average estimate now: {averagePercent(latest)}% · {snapshots.length} saved points in this browser</p>
+        <p className="text-[11px] font-semibold text-muted">Average now: {averagePercent(latest)}%</p>
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Average mastery estimate across ${snapshots.length} saved points, latest ${averagePercent(latest)} percent`} className="mt-3 w-full">
         <line x1="8" y1={height - 12 - 0.65 * (height - 32)} x2={width - 8} y2={height - 12 - 0.65 * (height - 32)} stroke="rgba(232,185,106,.35)" strokeDasharray="4 4" />
         <polyline points={points.join(" ")} fill="none" stroke="#e8b96a" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
-      <p className="text-[11px] leading-5 text-muted">Dashed line is the 65% concept-unlock bar. Estimates come from your check-ins, missions, and viva in this browser — they are estimates, not exam marks.</p>
+      <p className="text-[11px] leading-5 text-muted">Dashed line: 65% unlock level.</p>
       <ul className="mt-3 flex flex-wrap gap-2">
         {Object.entries(latest.values).map(([conceptId, value]) => (
           <li key={conceptId} className="rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] font-semibold text-muted">
