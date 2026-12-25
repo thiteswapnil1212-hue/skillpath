@@ -2,7 +2,7 @@ import { z } from "zod";
 import { listPublishedAssignments } from "@/features/teacher-portal/server-store";
 import { saveDemoStudentEvent } from "@/features/student-portal/events";
 import { getStudentSession } from "@/lib/auth/student-session";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { dbQuery, isNeonConfigured } from "@/lib/neon/server";
 import { apiFailure, apiSuccess } from "@/types/api";
 import { persistenceErrorDetails } from "@/lib/persistence";
 
@@ -52,14 +52,23 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json(apiSuccess({ id: stored.id, occurredAt: stored.occurredAt }));
     }
 
-    const supabase = await createSupabaseServerClient();
-    if (!supabase) return Response.json(apiFailure("STORAGE_UNAVAILABLE", "Learning activity storage is unavailable."), { status: 503 });
-    const { data, error } = await supabase.from("student_learning_events").insert({
-      id: crypto.randomUUID(), learner_id: session.id, quiz_set_id: assignment?.id ?? parsed.data.assignmentId ?? null, topic_id: assignment?.topicId ?? parsed.data.topicId ?? null,
-      event_type: parsed.data.type, concept_id: parsed.data.conceptId ?? null, metadata: parsed.data.metadata ?? {},
-    }).select("id, occurred_at").single();
-    if (error) throw new Error(`Could not save learning event: ${error.message}`);
-    return Response.json(apiSuccess({ id: data.id, occurredAt: data.occurred_at }));
+    if (!isNeonConfigured()) return Response.json(apiFailure("STORAGE_UNAVAILABLE", "Learning activity storage is unavailable."), { status: 503 });
+    const rows = await dbQuery<{ id: unknown; occurred_at: unknown }>(
+      `insert into public.student_learning_events
+         (id, learner_id, quiz_set_id, topic_id, event_type, concept_id, metadata)
+       values ($1, $2, $3, $4, $5, $6, $7::jsonb)
+       returning id, occurred_at`,
+      [
+        crypto.randomUUID(), session.id,
+        assignment?.id ?? parsed.data.assignmentId ?? null,
+        assignment?.topicId ?? parsed.data.topicId ?? null,
+        parsed.data.type, parsed.data.conceptId ?? null,
+        JSON.stringify(parsed.data.metadata ?? {}),
+      ],
+    );
+    const row = rows?.[0];
+    if (!row) throw new Error("Could not save learning event.");
+    return Response.json(apiSuccess({ id: String(row.id), occurredAt: String(row.occurred_at) }));
   } catch (error) {
     const failure = persistenceErrorDetails(error, "LEARNING_EVENT_SAVE_FAILED", error instanceof Error ? error.message : "Learning activity could not be saved.");
     return Response.json(apiFailure(failure.code, failure.message), { status: failure.status });
