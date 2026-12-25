@@ -39,7 +39,7 @@ export default function BookmarksPage() {
       <PageIntro
         eyebrow="Bookmarks"
         title="Saved to revisit."
-        description="Missions and concept notes you bookmarked in this browser. They stay on this device only."
+        description="Missions and notes you saved to revisit."
       />
       <SectionCard>
         {!loaded ? (
@@ -47,7 +47,7 @@ export default function BookmarksPage() {
         ) : bookmarks.length === 0 ? (
           <div>
             <p className="text-sm leading-6 text-muted">
-              No bookmarks yet in this browser. Open a mission or a concept note and tap Bookmark — it will wait for you here.
+              No bookmarks yet. Open a mission or a concept note and tap Bookmark — it will wait for you here.
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <Link href="/arena" className="rounded-lg bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark">
