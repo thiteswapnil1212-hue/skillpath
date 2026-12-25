@@ -103,20 +103,20 @@ export default function MockTestPage() {
     <PageLayout>
       <PageIntro
         eyebrow="Mock test"
-        title="Exam-style practice, honest scoring."
-        description={`12 questions across all 6 concepts plus 3 arena missions, ${MOCK_TEST_MINUTES} minutes on the clock. This is practice — not a validated exam — and there is no rank or percentile, only your own breakdown.`}
+        title="Exam-style practice with a full breakdown."
+        description={`12 questions across all 6 concepts plus 3 arena missions, ${MOCK_TEST_MINUTES} minutes on the clock.`}
       />
       {phase === "idle" && (
         <SectionCard>
           <p className="text-sm leading-6 text-muted">
-            Missions open in the arena in a new tab so your test stays here. Mission completion is checked from your real local record when you finish — a mission you passed earlier counts, and the results say so.
+            Missions open in the arena in a new tab so your test stays here. A mission you passed earlier counts, and the results say so.
           </p>
           <button type="button" onClick={start} className="mt-4 rounded-lg bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark">
             Start mock test
           </button>
           {history.length > 0 && (
             <div className="mt-6 border-t border-[var(--line)] pt-4">
-              <h2 className="text-sm font-bold text-ink">Your past mock tests in this browser</h2>
+              <h2 className="text-sm font-bold text-ink">Your past mock tests</h2>
               <ul className="mt-2 space-y-1.5 text-xs leading-5 text-muted">
                 {history.map((record) => (
                   <li key={record.completedAt}>
