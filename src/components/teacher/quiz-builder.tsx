@@ -112,8 +112,8 @@ export function QuizBuilder() {
       }
       setMessage(status === "published"
         ? payload.data.storage === "demo"
-          ? `"${payload.data.title}" published with ${payload.data.questionCount} questions and saved on this browser (demo mode — connect the database to share it with students permanently). Answer keys stay on the server.`
-          : `"${payload.data.title}" published with ${payload.data.questionCount} questions. Students see the questions only — answer keys stay on the server.`
+          ? `"${payload.data.title}" published with ${payload.data.questionCount} questions.`
+          : `"${payload.data.title}" published with ${payload.data.questionCount} questions.`
         : `"${payload.data.title}" saved as a draft with ${payload.data.questionCount} questions. Find it in the assignment studio drafts.`);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Quiz could not be saved.");
@@ -133,7 +133,7 @@ export function QuizBuilder() {
         <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><ListChecks size={18} /></span>
         <div>
           <h2 className="text-lg font-bold text-ink">Quiz builder</h2>
-          <p className="mt-1 text-xs leading-5 text-muted">Build a quiz from the built-in question bank by concept and difficulty. Preview first — answer keys never leave the server, so students only ever see the questions.</p>
+          <p className="mt-1 text-xs leading-5 text-muted">Build a quiz by concept and difficulty. Students see questions only — answers stay hidden.</p>
         </div>
       </div>
 
