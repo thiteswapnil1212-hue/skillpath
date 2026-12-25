@@ -126,7 +126,7 @@ describe("CSV export", () => {
       practiceSeconds: 0,
     });
     expect(csv).toContain("mastery_estimate_percent");
-    expect(csv).toContain("estimate, not exam marks");
+    expect(csv).toContain("estimated from practice");
     expect(csv).toContain("Loops,65");
   });
 });
