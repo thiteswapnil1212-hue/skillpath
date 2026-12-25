@@ -1,4 +1,4 @@
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { dbQuery, isNeonConfigured } from "@/lib/neon/server";
 import { getLearnerMastery } from "@/features/assessments/mastery-store";
 import { listLearnerAttempts, listPublishedAssignments } from "@/features/teacher-portal/server-store";
 import { listDemoStudentEvents } from "@/features/student-portal/events";
@@ -23,14 +23,23 @@ export async function GET(): Promise<Response> {
       events = await listDemoStudentEvents(session.id);
       lastActivityAt = events[0]?.occurredAt ?? attempts[0]?.submittedAt ?? session.lastActivityAt ?? null;
     } else {
-      const supabase = await createSupabaseServerClient();
-      if (!supabase) throw new Error("Authenticated storage is unavailable.");
-      const profile = { id: session.id, email: session.email, last_activity_at: new Date().toISOString() };
-      const { error: profileError } = await supabase.from("student_profiles").upsert(profile, { onConflict: "id" });
-      if (profileError) throw new Error(`Could not save student profile: ${profileError.message}`);
-      const { data, error } = await supabase.from("student_learning_events").select("id,learner_id,quiz_set_id,topic_id,event_type,concept_id,occurred_at,metadata").eq("learner_id", session.id).order("occurred_at", { ascending: false }).limit(100);
-      if (error) throw new Error(`Could not read learning activity: ${error.message}`);
-      events = (data ?? []).map((event) => ({ id: String(event.id), learnerId: String(event.learner_id), assignmentId: String(event.quiz_set_id), topicId: String(event.topic_id), type: event.event_type as typeof events[number]["type"], conceptId: typeof event.concept_id === "string" ? event.concept_id : undefined, occurredAt: String(event.occurred_at), metadata: event.metadata as Record<string, string | number | boolean> }));
+      if (!isNeonConfigured()) throw new Error("Authenticated storage is unavailable.");
+      await dbQuery(
+        `insert into public.student_profiles (id, email, last_activity_at)
+         values ($1, $2, now())
+         on conflict (id) do update
+           set email = excluded.email, last_activity_at = excluded.last_activity_at`,
+        [session.id, session.email],
+      );
+      const data = await dbQuery<Record<string, unknown>>(
+        `select id, learner_id, quiz_set_id, topic_id, event_type, concept_id, occurred_at, metadata
+         from public.student_learning_events
+         where learner_id = $1
+         order by occurred_at desc
+         limit 100`,
+        [session.id],
+      );
+      events = (data ?? []).map((event) => ({ id: String(event.id), learnerId: String(event.learner_id), assignmentId: event.quiz_set_id ? String(event.quiz_set_id) : undefined, topicId: event.topic_id ? String(event.topic_id) : undefined, type: event.event_type as typeof events[number]["type"], conceptId: typeof event.concept_id === "string" ? event.concept_id : undefined, occurredAt: String(event.occurred_at), metadata: event.metadata as Record<string, string | number | boolean> }));
       lastActivityAt = events[0]?.occurredAt ?? attempts[0]?.submittedAt ?? null;
     }
 
@@ -85,11 +94,17 @@ export async function GET(): Promise<Response> {
       masteryTimeline = mastery.length ? [{ date: new Date().toISOString().slice(0, 10), mastery: Object.fromEntries(mastery.map((item) => [item.conceptId, item.probability])) }] : [];
     } else {
       try {
-        const supabase = await createSupabaseServerClient();
-        if (supabase) {
+        if (isNeonConfigured()) {
           const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-          const { data: snapshots, error: snapshotError } = await supabase.from("mastery_snapshots").select("concept_id, probability, recorded_at").eq("learner_id", session.id).gte("recorded_at", since).order("recorded_at", { ascending: true }).limit(1000);
-          if (!snapshotError && snapshots) {
+          const snapshots = await dbQuery<Record<string, unknown>>(
+            `select concept_id, probability, recorded_at
+             from public.mastery_snapshots
+             where learner_id = $1 and recorded_at >= $2
+             order by recorded_at asc
+             limit 1000`,
+            [session.id, since],
+          );
+          if (snapshots) {
             const byDay = new Map<string, Record<string, number>>();
             for (const snapshot of snapshots) {
               const day = String(snapshot.recorded_at).slice(0, 10);
@@ -101,8 +116,8 @@ export async function GET(): Promise<Response> {
           }
         }
       } catch {
-        // The timeline is best-effort: a missing mastery_snapshots table (the
-        // Phase 2 migration is not applied yet) must not break progress.
+        // The timeline is best-effort: a missing mastery_snapshots table
+        // must not break progress.
         masteryTimeline = [];
       }
     }
