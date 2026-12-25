@@ -74,6 +74,7 @@ function GuideDiagram({ guide }: { guide: VisualGuide }) {
 }
 
 export function VisualExplanationSection({ guides }: { guides: readonly VisualGuide[] }) {
+  if (guides.length === 0) return null;
   return <SectionCard className="overflow-hidden border-white/10 bg-[#111619] p-0">
     <div className="border-b border-white/10 px-5 py-6 sm:px-7">
       <div className="flex flex-wrap items-start justify-between gap-5">
