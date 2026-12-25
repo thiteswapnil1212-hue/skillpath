@@ -85,11 +85,11 @@ export function LessonAndCopyCheck({ heatmap, showSample }: { heatmap: HeatCell[
           Suggested lesson plan
         </h2>
         <p className="mt-1 text-xs leading-5 text-muted">
-          One click from the heatmap&apos;s weakest concept{showSample ? " (sample class shown)" : ""}. Assembled from SkillPath notes and missions — edit it freely, it is a suggestion, not a fixed curriculum.
+          Built from the heatmap&apos;s weakest concept, using SkillPath notes and missions. Edit it freely.
         </p>
         {!weakest && !planConcept ? (
           <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm leading-6 text-muted">
-            No recorded responses yet, so there is no weakest concept to plan from. Turn on the sample class above to preview, or wait for first submissions.
+            No submissions yet — a lesson plan will be suggested after the first class activity.
           </p>
         ) : plan ? (
           <div className="mt-4 space-y-3 text-sm leading-6 text-white/80">
@@ -149,11 +149,11 @@ export function LessonAndCopyCheck({ heatmap, showSample }: { heatmap: HeatCell[
           Copy-check signal
         </h2>
         <p className="mt-1 text-xs leading-5 text-muted">
-          Flags submissions whose lines are very similar (80%+) as &ldquo;worth a look&rdquo;. Similar code can be innocent — same lesson, same starter, pair work. This is never a cheating verdict.
+          Flags submissions whose lines are very similar (80%+) as &ldquo;worth a look&rdquo;. Similar code can be innocent — same lesson, same starter, pair work.
         </p>
         {showSample ? (
           <div className="mt-4 space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#e8bd64]">Sample demo data</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-[#e8bd64]">Sample class</p>
             {sampleSignals.length === 0 ? (
               <p className="text-sm text-muted">No similar pairs in the sample submissions.</p>
             ) : sampleSignals.map((signal) => (
@@ -164,7 +164,7 @@ export function LessonAndCopyCheck({ heatmap, showSample }: { heatmap: HeatCell[
           </div>
         ) : (
           <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm leading-6 text-muted">
-            No submission code is available here yet — recorded code arrives with the database connection. Turn on the sample class to preview the signal, or paste two submissions below to compare them now.
+            Paste two submissions below to compare them now.
           </p>
         )}
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -179,7 +179,6 @@ export function LessonAndCopyCheck({ heatmap, showSample }: { heatmap: HeatCell[
           Compare these two
         </button>
         {pasteResult && <p role="status" aria-live="polite" className="mt-3 text-xs leading-5 text-[#e8bd64]">{pasteResult}</p>}
-        <p className="mt-2 text-[11px] text-muted">Pasted code stays in this browser tab and is never uploaded.</p>
       </SectionCard>
     </div>
   );
