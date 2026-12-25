@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { resolveAppRole } from "@/lib/auth/session";
+import { getNeonAuth } from "@/lib/auth/neon-auth";
+import { ensureStudentProfile } from "@/lib/auth/session";
 import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 import { getCurrentLearnerId, migrateAnonymousMastery, setLearnerIdCookie } from "@/features/assessments/mastery-store";
 import { apiFailure, apiSuccess } from "@/types/api";
@@ -17,11 +17,11 @@ export async function POST(request: Request): Promise<Response> {
   const limit = checkRateLimit(rateLimitKey(request, "auth-signup"), 10, 60_000);
   if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds);
 
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) {
+  const auth = getNeonAuth();
+  if (!auth) {
     return Response.json(apiFailure(
-      "SUPABASE_NOT_CONFIGURED",
-      "Real accounts need Supabase. Use Try demo on the home page for now.",
+      "AUTH_NOT_CONFIGURED",
+      "Real accounts are not configured yet. Use Try demo on the home page for now.",
     ), { status: 503 });
   }
 
@@ -37,39 +37,38 @@ export async function POST(request: Request): Promise<Response> {
     ), { status: 400 });
   }
 
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await auth.signUp.email({
     email: parsed.data.email,
     password: parsed.data.password,
-    // The chosen role is recorded in user_metadata as a request, not a
-    // grant: resolveAppRole only trusts "teacher" from app_metadata, which
-    // an admin sets server-side (see src/lib/auth/session.ts).
-    options: { data: { role: parsed.data.role } },
+    name: parsed.data.email.split("@")[0] || "Learner",
   });
-  if (error || !data.user) {
+  const user = data?.user;
+  if (error || !user) {
     return Response.json(apiFailure("SIGNUP_FAILED", "The account could not be created. Try a different email."), { status: 400 });
   }
 
-  // When email confirmation is on, Supabase returns a user but no session:
-  // the account exists, but the learner must confirm first and then sign in.
-  if (!data.session) {
-    return Response.json(apiSuccess({
-      mode: "authenticated" as const,
-      role: resolveAppRole(data.user),
-      email: data.user.email ?? parsed.data.email,
-      needsConfirmation: true,
-    }));
-  }
+  // The chosen role is recorded as a request, not a grant: the profile row
+  // starts as role "student" with requested_role set, and an admin grants
+  // "teacher" by SQL (see docs/SETUP.md). A teacher signup therefore lands
+  // in the student workspace with a pending message instead of bouncing.
+  const email = user.email ?? parsed.data.email;
+  const { role, requestedRole } = await ensureStudentProfile(user.id, email, parsed.data.role);
+  const teacherPending = requestedRole === "teacher" && role !== "teacher";
 
   const anonymousId = await getCurrentLearnerId();
-  if (anonymousId && anonymousId !== data.user.id) {
-    await migrateAnonymousMastery(anonymousId, data.user.id);
+  if (anonymousId && anonymousId !== user.id) {
+    await migrateAnonymousMastery(anonymousId, user.id);
   }
-  await setLearnerIdCookie(data.user.id);
+  await setLearnerIdCookie(user.id);
 
   return Response.json(apiSuccess({
     mode: "authenticated" as const,
-    role: resolveAppRole(data.user),
-    email: data.user.email ?? parsed.data.email,
+    role,
+    requestedRole,
+    email,
     needsConfirmation: false,
+    ...(teacherPending
+      ? { message: "Teacher access is pending approval. You are in the student workspace until an admin grants teacher access." }
+      : {}),
   }));
 }
