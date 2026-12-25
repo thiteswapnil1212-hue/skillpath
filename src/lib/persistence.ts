@@ -1,16 +1,17 @@
+import { isNeonConfigured } from "@/lib/neon/server";
+
 export class PersistenceConfigurationError extends Error {
   readonly code = "PERSISTENCE_NOT_CONFIGURED";
 
   constructor(resource: string) {
-    super(`${resource} requires Supabase persistence in production. Configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in the deployment environment.`);
+    super(`${resource} requires Neon persistence in production. Configure DATABASE_URL, NEON_AUTH_BASE_URL and NEON_AUTH_COOKIE_SECRET in the deployment environment.`);
     this.name = "PersistenceConfigurationError";
   }
 }
 
 /** Local JSON storage is allowed for the intentional unauthenticated demo fallback, but is not durable on serverless hosts. */
 export function assertLocalPersistenceAllowed(resource: string, demoMode = false): void {
-  const supabaseConfigured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-  const demoFallback = !supabaseConfigured || process.env.STUDENT_DEMO_MODE === "true" || process.env.TEACHER_DEMO_MODE === "true";
+  const demoFallback = !isNeonConfigured() || process.env.STUDENT_DEMO_MODE === "true" || process.env.TEACHER_DEMO_MODE === "true";
   if (process.env.NODE_ENV === "production" && !demoMode && !demoFallback) throw new PersistenceConfigurationError(resource);
 }
 
