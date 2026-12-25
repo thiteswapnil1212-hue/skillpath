@@ -3,17 +3,17 @@ import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/pro
 import path from "node:path";
 import { cookies } from "next/headers";
 import type { ConceptMastery } from "@/types/domain";
-import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
+import { dbQuery, isNeonConfigured } from "@/lib/neon/server";
+import { getAuthenticatedUser } from "@/lib/auth/session";
 import { isDemoStudentIdentity } from "@/lib/auth/student-session";
 import { assertLocalPersistenceAllowed } from "@/lib/persistence";
 
 const LEARNER_COOKIE = "skillpath_learner_id";
-const LEARNER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Anonymous/demo learner ids are UUIDs; signed-in ids are Neon Auth user
+// ids (opaque strings). Both must fit, and the pattern stays filename-safe
+// for the local demo store (no slashes or dots).
+const LEARNER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const MISSION_ID_PATTERN = /^[a-z0-9-]{1,64}$/;
-
-function hasSupabaseClientConfig(): boolean {
-  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-}
 
 function isConceptMasteryArray(value: unknown): value is ConceptMastery[] {
   return Array.isArray(value) && value.every((item) => {
@@ -102,33 +102,33 @@ async function readFileMastery(learnerId: string): Promise<ConceptMastery[] | nu
 }
 
 export async function getLearnerMastery(learnerId: string): Promise<ConceptMastery[] | null> {
-  const demoIdentity = hasSupabaseClientConfig() && await isDemoStudentIdentity(learnerId);
-  const supabase = demoIdentity ? null : await createSupabaseServerClient(learnerId);
-  if (!supabase) {
+  const demoIdentity = isNeonConfigured() && await isDemoStudentIdentity(learnerId);
+  if (demoIdentity || !isNeonConfigured()) {
     assertLocalPersistenceAllowed("Learner mastery", true);
     return readFileMastery(learnerId);
   }
 
-  const { data, error } = await supabase
-    .from("learner_mastery")
-    .select("mastery")
-    .eq("learner_id", learnerId)
-    .maybeSingle();
-  if (error) throw new Error(`Could not read learner mastery: ${error.message}`);
-  if (!data) return null;
-  if (!isConceptMasteryArray(data.mastery)) throw new Error("Stored learner mastery data is invalid.");
-  return data.mastery;
+  const rows = await dbQuery<{ mastery: unknown }>(
+    "select mastery from public.learner_mastery where learner_id = $1",
+    [learnerId],
+  );
+  const row = rows?.[0];
+  if (!row) return null;
+  if (!isConceptMasteryArray(row.mastery)) throw new Error("Stored learner mastery data is invalid.");
+  return row.mastery;
 }
 
 export async function saveLearnerMastery(learnerId: string, mastery: readonly ConceptMastery[]): Promise<void> {
   if (!isConceptMasteryArray(mastery)) throw new TypeError("Invalid learner mastery data.");
-  const demoIdentity = hasSupabaseClientConfig() && await isDemoStudentIdentity(learnerId);
-  const supabase = demoIdentity ? null : await createSupabaseServerClient(learnerId);
-  if (supabase) {
-    const { error } = await supabase
-      .from("learner_mastery")
-      .upsert({ learner_id: learnerId, mastery, updated_at: new Date().toISOString() }, { onConflict: "learner_id" });
-    if (error) throw new Error(`Could not save learner mastery: ${error.message}`);
+  const demoIdentity = isNeonConfigured() && await isDemoStudentIdentity(learnerId);
+  if (!demoIdentity && isNeonConfigured()) {
+    await dbQuery(
+      `insert into public.learner_mastery (learner_id, mastery, updated_at)
+       values ($1, $2::jsonb, now())
+       on conflict (learner_id) do update
+         set mastery = excluded.mastery, updated_at = excluded.updated_at`,
+      [learnerId, JSON.stringify(mastery)],
+    );
 
     // Mastery timeline: one snapshot row per concept per save, so progress
     // over time (and streaks) can be read back later. Only for signed-in
@@ -136,12 +136,15 @@ export async function saveLearnerMastery(learnerId: string, mastery: readonly Co
     // snapshots table exists (Phase 2 migration). A missing table must never
     // fail the mastery save itself.
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user.id === learnerId) {
-        const { error: snapshotError } = await supabase.from("mastery_snapshots").insert(
-          mastery.map((item) => ({ learner_id: learnerId, concept_id: item.conceptId, probability: item.probability })),
+      const user = await getAuthenticatedUser();
+      if (user?.id === learnerId && mastery.length > 0) {
+        const values = mastery.map((_, index) => `($1, $${index * 2 + 2}, $${index * 2 + 3})`).join(", ");
+        const params: unknown[] = [learnerId];
+        for (const item of mastery) params.push(item.conceptId, item.probability);
+        await dbQuery(
+          `insert into public.mastery_snapshots (learner_id, concept_id, probability) values ${values}`,
+          params,
         );
-        if (snapshotError) console.error("Mastery snapshot could not be saved.", snapshotError);
       }
     } catch (snapshotError) {
       console.error("Mastery snapshot could not be saved.", snapshotError);
@@ -159,22 +162,24 @@ export async function saveLearnerMastery(learnerId: string, mastery: readonly Co
 }
 
 async function copyVivaAttempts(fromLearnerId: string, toLearnerId: string): Promise<void> {
-  const demoIdentity = hasSupabaseClientConfig() && await isDemoStudentIdentity(fromLearnerId);
-  const admin = createSupabaseAdminClient();
-  if (admin && hasSupabaseClientConfig()) {
-    const { data, error } = await admin.from("learner_viva_attempts").select("mission_id").eq("learner_id", fromLearnerId);
-    if (error) throw new Error(`Could not read viva attempts: ${error.message}`);
-    const missions = (data ?? []).map((row) => String(row.mission_id)).filter((missionId) => MISSION_ID_PATTERN.test(missionId));
-    if (missions.length === 0) return;
-    const { error: copyError } = await admin.from("learner_viva_attempts").upsert(
-      missions.map((missionId) => ({ learner_id: toLearnerId, mission_id: missionId })),
-      { onConflict: "learner_id,mission_id", ignoreDuplicates: true },
+  const demoIdentity = isNeonConfigured() && await isDemoStudentIdentity(fromLearnerId);
+  if (!demoIdentity && isNeonConfigured()) {
+    const rows = await dbQuery<{ mission_id: unknown }>(
+      "select mission_id from public.learner_viva_attempts where learner_id = $1",
+      [fromLearnerId],
     );
-    if (copyError) throw new Error(`Could not copy viva attempts: ${copyError.message}`);
+    const missions = (rows ?? []).map((row) => String(row.mission_id)).filter((missionId) => MISSION_ID_PATTERN.test(missionId));
+    if (missions.length === 0) return;
+    const values = missions.map((_, index) => `($1, $${index + 2})`).join(", ");
+    await dbQuery(
+      `insert into public.learner_viva_attempts (learner_id, mission_id) values ${values}
+       on conflict (learner_id, mission_id) do nothing`,
+      [toLearnerId, ...missions],
+    );
     return;
   }
 
-  if (demoIdentity || !admin) {
+  if (demoIdentity || !isNeonConfigured()) {
     // Local development fallback: copy the per-mission claim files.
     const directory = path.join(process.cwd(), ".data", "learner-mastery", "viva-attempts");
     let names: string[];
@@ -214,22 +219,25 @@ export async function migrateAnonymousMastery(fromLearnerId: string, toLearnerId
   if (fromLearnerId === toLearnerId) return false;
   if (!LEARNER_ID_PATTERN.test(fromLearnerId) || !LEARNER_ID_PATTERN.test(toLearnerId)) return false;
   // Demo progress is browser-local sample data and is never migrated.
-  if (hasSupabaseClientConfig() && await isDemoStudentIdentity(fromLearnerId)) return false;
+  if (isNeonConfigured() && await isDemoStudentIdentity(fromLearnerId)) return false;
   try {
-    const admin = createSupabaseAdminClient();
     let source: ConceptMastery[] | null;
     let target: ConceptMastery[];
-    if (admin && hasSupabaseClientConfig()) {
-      // The service-role client reads both rows: the anonymous row is not
-      // readable with the signed-in user's JWT (RLS ties rows to auth.uid()).
-      const { data: sourceRow, error: sourceError } = await admin
-        .from("learner_mastery").select("mastery").eq("learner_id", fromLearnerId).maybeSingle();
-      if (sourceError) throw new Error(`Could not read anonymous mastery: ${sourceError.message}`);
+    if (isNeonConfigured()) {
+      // Server-side SQL reads both rows: the anonymous cookie id and the
+      // account id are both bound parameters, scoped to exactly those rows.
+      const sourceRows = await dbQuery<{ mastery: unknown }>(
+        "select mastery from public.learner_mastery where learner_id = $1",
+        [fromLearnerId],
+      );
+      const sourceRow = sourceRows?.[0];
       if (!sourceRow || !isConceptMasteryArray(sourceRow.mastery)) return false;
       source = sourceRow.mastery;
-      const { data: targetRow, error: targetError } = await admin
-        .from("learner_mastery").select("mastery").eq("learner_id", toLearnerId).maybeSingle();
-      if (targetError) throw new Error(`Could not read account mastery: ${targetError.message}`);
+      const targetRows = await dbQuery<{ mastery: unknown }>(
+        "select mastery from public.learner_mastery where learner_id = $1",
+        [toLearnerId],
+      );
+      const targetRow = targetRows?.[0];
       target = targetRow && isConceptMasteryArray(targetRow.mastery) ? targetRow.mastery : [];
       const mergedByConcept = new Map<string, ConceptMastery>();
       for (const item of [...target, ...source]) {
@@ -237,11 +245,13 @@ export async function migrateAnonymousMastery(fromLearnerId: string, toLearnerId
         if (!existing || item.probability > existing.probability) mergedByConcept.set(item.conceptId, item);
         else if (item.probability === existing.probability && (item.updatedAt ?? "") > (existing.updatedAt ?? "")) mergedByConcept.set(item.conceptId, item);
       }
-      const { error: saveError } = await admin.from("learner_mastery").upsert(
-        { learner_id: toLearnerId, mastery: [...mergedByConcept.values()], updated_at: new Date().toISOString() },
-        { onConflict: "learner_id" },
+      await dbQuery(
+        `insert into public.learner_mastery (learner_id, mastery, updated_at)
+         values ($1, $2::jsonb, now())
+         on conflict (learner_id) do update
+           set mastery = excluded.mastery, updated_at = excluded.updated_at`,
+        [toLearnerId, JSON.stringify([...mergedByConcept.values()])],
       );
-      if (saveError) throw new Error(`Could not save migrated mastery: ${saveError.message}`);
     } else {
       source = await getLearnerMastery(fromLearnerId);
       if (!source || source.length === 0) return false;
@@ -271,19 +281,16 @@ export async function claimVivaAttemptOnce(learnerId: string, missionId: string)
   if (!LEARNER_ID_PATTERN.test(learnerId) || !MISSION_ID_PATTERN.test(missionId)) {
     throw new TypeError("Invalid learner or mission id.");
   }
-  const demoIdentity = hasSupabaseClientConfig() && await isDemoStudentIdentity(learnerId);
-  const supabase = demoIdentity ? null : await createSupabaseServerClient(learnerId);
-  if (supabase) {
-    const { data, error } = await supabase
-      .from("learner_viva_attempts")
-      .upsert({ learner_id: learnerId, mission_id: missionId }, {
-        onConflict: "learner_id,mission_id",
-        ignoreDuplicates: true,
-      })
-      .select("mission_id")
-      .maybeSingle();
-    if (error) throw new Error(`Could not record viva attempt: ${error.message}`);
-    return data !== null;
+  const demoIdentity = isNeonConfigured() && await isDemoStudentIdentity(learnerId);
+  if (!demoIdentity && isNeonConfigured()) {
+    const rows = await dbQuery<{ mission_id: unknown }>(
+      `insert into public.learner_viva_attempts (learner_id, mission_id)
+       values ($1, $2)
+       on conflict (learner_id, mission_id) do nothing
+       returning mission_id`,
+      [learnerId, missionId],
+    );
+    return (rows?.length ?? 0) > 0;
   }
 
   assertLocalPersistenceAllowed("Viva attempt records", true);
@@ -302,15 +309,12 @@ export async function claimVivaAttemptOnce(learnerId: string, missionId: string)
 }
 
 export async function releaseVivaAttemptClaim(learnerId: string, missionId: string): Promise<void> {
-  const demoIdentity = hasSupabaseClientConfig() && await isDemoStudentIdentity(learnerId);
-  const supabase = demoIdentity ? null : await createSupabaseServerClient(learnerId);
-  if (supabase) {
-    const { error } = await supabase
-      .from("learner_viva_attempts")
-      .delete()
-      .eq("learner_id", learnerId)
-      .eq("mission_id", missionId);
-    if (error) throw new Error(`Could not release viva attempt: ${error.message}`);
+  const demoIdentity = isNeonConfigured() && await isDemoStudentIdentity(learnerId);
+  if (!demoIdentity && isNeonConfigured()) {
+    await dbQuery(
+      "delete from public.learner_viva_attempts where learner_id = $1 and mission_id = $2",
+      [learnerId, missionId],
+    );
     return;
   }
 
