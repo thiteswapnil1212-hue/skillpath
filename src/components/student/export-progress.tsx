@@ -35,7 +35,7 @@ export interface ProgressExportData {
 export function buildProgressCsv(data: ProgressExportData): string {
   const lines: string[] = ["section,item,value,detail"];
   for (const item of data.mastery) {
-    lines.push(["mastery_estimate_percent", conceptTitle(item.conceptId), Math.round(item.probability * 100), "estimate, not exam marks"].map(csvCell).join(","));
+    lines.push(["mastery_estimate_percent", conceptTitle(item.conceptId), Math.round(item.probability * 100), "estimated from practice"].map(csvCell).join(","));
   }
   for (const missionId of data.completedMissionIds) {
     const mission = LEARNING_MISSIONS.find((item) => item.id === missionId);
@@ -47,7 +47,7 @@ export function buildProgressCsv(data: ProgressExportData): string {
   for (const mock of data.mockTests) {
     lines.push(["mock_test", mock.completedAt, `${mock.score}/${mock.total}`, `missions ${mock.missionsCompleted}/${mock.missionsTotal}, ${mock.secondsUsed}s used`].map(csvCell).join(","));
   }
-  lines.push(["practice_seconds_in_this_browser", "total", data.practiceSeconds, ""].map(csvCell).join(","));
+  lines.push(["practice_seconds", "total", data.practiceSeconds, ""].map(csvCell).join(","));
   return lines.join("\n") + "\n";
 }
 
@@ -56,7 +56,7 @@ export function ExportProgress({ learnerId: initialLearnerId }: { learnerId?: st
     <section aria-label="Export your progress" className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
       <h2 className="text-sm font-bold text-ink">Export your progress</h2>
       <p className="mt-2 text-xs leading-5 text-muted">
-        Download a CSV of your real records in this browser — mastery estimates, completed missions, attempts, mock tests, and practice time. Opens in Excel or Google Sheets.
+        Download a CSV of your progress — concept mastery, completed missions, attempts, mock tests, and practice time. Opens in Excel or Google Sheets.
       </p>
       <button
         type="button"
