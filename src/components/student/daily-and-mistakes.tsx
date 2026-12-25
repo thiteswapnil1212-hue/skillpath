@@ -29,7 +29,7 @@ import type { AssessmentQuestion, AssessmentResult } from "@/types/domain";
 const CONCEPT_IDS = Object.keys(CONCEPT_TITLES);
 
 /**
- * Daily 5-minute challenge + learn from your mistakes.
+ * Daily challenge + learn from your mistakes.
  * The daily pick is date-seeded (same for everyone today, no server).
  * Completion is recorded only from real answers given here. The mistakes
  * set comes only from real recorded submits and the saved check-in —
@@ -115,16 +115,16 @@ export function DailyAndMistakes() {
       <SectionCard>
         <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
           <CalendarCheck size={17} className="text-brand" aria-hidden="true" />
-          Daily 5-minute challenge
+          Daily challenge
         </h2>
         <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted">
           <Flame size={13} className="text-brand" aria-hidden="true" />
-          {streak > 0 ? `${streak}-day streak from your real activity in this browser.` : "Finish today's challenge to start a streak."}
+          {streak > 0 ? `${streak}-day streak — keep it going.` : "Finish today's challenge to start a streak."}
         </p>
         {daily && (
           <div className="mt-4 space-y-3">
             <p className="text-sm leading-6 text-white/80">
-              Today&apos;s mission: <strong className="text-ink">{daily.mission.title}</strong>
+              Today: <strong className="text-ink">{daily.mission.title}</strong>
               {" "}({conceptTitle(daily.mission.conceptId)}) + 3 questions. Same challenge for everyone today.
             </p>
             <div className="flex flex-wrap gap-2">
@@ -138,7 +138,7 @@ export function DailyAndMistakes() {
               )}
             </div>
             {completed.includes(daily.mission.id) && (
-              <p className="text-xs text-[#a9d9ad]">Mission already passed in this browser — nice, questions still count for today.</p>
+              <p className="text-xs text-[#a9d9ad]">Mission already passed — questions still count for today.</p>
             )}
             {doneToday && !result && (
               <p role="status" className="rounded-lg border border-[#35543a] bg-[#14231a] px-3 py-2.5 text-xs leading-5 text-[#a9d9ad]">
@@ -174,7 +174,7 @@ export function DailyAndMistakes() {
             )}
             {result && (
               <p role="status" className="rounded-lg border border-[#35543a] bg-[#14231a] px-3 py-2.5 text-xs leading-5 text-[#a9d9ad]">
-                Done for today — {result.score}/{result.total} correct. Mastery estimate updated in this browser.
+                Done for today — {result.score}/{result.total} correct.
               </p>
             )}
           </div>
@@ -187,7 +187,7 @@ export function DailyAndMistakes() {
           Learn from your mistakes
         </h2>
         <p className="mt-1 text-xs leading-5 text-muted">
-          Built only from your real recorded submits and saved check-in in this browser. Nothing is seeded.
+          From your recent submits and check-in.
         </p>
         {mistakes.length === 0 ? (
           <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm leading-6 text-muted">
