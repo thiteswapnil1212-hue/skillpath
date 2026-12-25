@@ -20,8 +20,10 @@ const roleLoginPaths: Record<AppRole, string> = {
 type AuthResponse = {
   mode: "authenticated";
   role: AppRole | null;
+  requestedRole?: AppRole | null;
   email: string;
   needsConfirmation?: boolean;
+  message?: string;
 };
 
 export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleMismatch?: boolean }) {
@@ -38,8 +40,8 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
   const RoleIcon = role === "student" ? GraduationCap : Presentation;
 
   async function signInWithDemoFallback(): Promise<boolean> {
-    // No Supabase configured: keep the old behaviour — any email/password
-    // opens the demo workspace. Real accounts need Supabase (see /api/auth/*).
+    // No Neon configured: keep the old behaviour — any email/password
+    // opens the demo workspace. Real accounts need Neon (see /api/auth/*).
     const response = await fetch(role === "student" ? "/api/student/demo-login" : "/api/teacher/demo-login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -72,7 +74,16 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
           return;
         }
         setPassword("");
-        router.replace(workspacePaths[payload.data.role ?? signupRole]);
+        // A teacher signup starts in the student workspace until an admin
+        // grants teacher access; show the pending message and let them
+        // continue into the student workspace instead of silently bouncing.
+        if (payload.data.message) {
+          setInfo(`${payload.data.message} Sign in to continue to the student workspace.`);
+          setAuthMode("signin");
+          setPending(false);
+          return;
+        }
+        router.replace(workspacePaths[payload.data.role ?? "student"]);
         router.refresh();
         return;
       }
@@ -84,7 +95,7 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
       });
       const payload = await response.json() as ApiResponse<AuthResponse>;
       if (!response.ok) {
-        if (!payload.ok && payload.error.code === "SUPABASE_NOT_CONFIGURED") {
+        if (!payload.ok && payload.error.code === "AUTH_NOT_CONFIGURED") {
           await signInWithDemoFallback();
           setPassword("");
           router.replace(workspacePaths[role]);
