@@ -48,7 +48,7 @@ export function AnnouncementsPanel() {
     writeAnnouncements(next);
     setTitle("");
     setBody("");
-    setMessage("Announcement posted. It is saved on this device and shows in the student workspace on this browser until the database is connected.");
+    setMessage("Announcement posted.");
   }
 
   function remove(id: string) {
@@ -63,7 +63,7 @@ export function AnnouncementsPanel() {
         <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><Megaphone size={18} /></span>
         <div>
           <h2 className="text-lg font-bold text-ink">Class announcements</h2>
-          <p className="mt-1 text-xs leading-5 text-muted">Post a note for your class — a deadline reminder, what to revise, where to meet. Saved on this device for now; use Share on WhatsApp to send it to your class group yourself (SkillPath never sends it).</p>
+          <p className="mt-1 text-xs leading-5 text-muted">Post a note for your class — a deadline reminder, what to revise, where to meet. Share it on WhatsApp to reach your class group.</p>
         </div>
       </div>
       <form onSubmit={post} className="mt-4 space-y-3">
