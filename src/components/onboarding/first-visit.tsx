@@ -56,10 +56,7 @@ export function FirstVisitOnboarding() {
           {current.title}
         </h2>
         <p className="mt-3 text-sm leading-6 text-white/55">{current.body}</p>
-        <p className="mt-3 text-xs leading-5 text-white/40">
-          Demo mode: try everything without an account. Progress in the demo
-          stays in this browser and is labelled as sample data.
-        </p>
+        <p className="mt-3 text-xs leading-5 text-white/40">No account needed to start.</p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           {last ? (
             <Link
