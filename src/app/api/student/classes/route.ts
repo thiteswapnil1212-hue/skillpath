@@ -10,7 +10,7 @@ export async function GET(): Promise<Response> {
   try {
     const classes = await listStudentClasses();
     if (classes === null) {
-      return Response.json(apiFailure("SUPABASE_NOT_CONFIGURED", "Classes need Supabase. Configure it first."), { status: 503 });
+      return Response.json(apiFailure("SUPABASE_NOT_CONFIGURED", "Classes are not available right now. Try again later."), { status: 503 });
     }
     return Response.json(apiSuccess({ classes }));
   } catch (error) {
