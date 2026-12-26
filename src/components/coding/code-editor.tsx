@@ -14,7 +14,7 @@ import { buildMissionHarness, parseMissionTestOutput } from "@/features/code-exe
 import { MISSION_CONCEPTS, updateMissionMasteryFromSubmission } from "@/features/code-execution/mastery";
 import { evaluateVivaAnswers, prepareGenericVivaForSubmit, prepareVivaForSubmit, updateVivaMastery } from "@/features/viva/viva";
 import { VoiceVivaButton } from "@/components/coding/voice-viva-button";
-import { clearCodeDraft, countLocalVivaAttempt, DEFAULT_EDITOR_SETTINGS, getOrCreateBrowserLearnerId, hasLocalVivaAttempt, markMissionCompleted, practiceSecondsBetween, readArenaLanguage, readPracticeSeconds, recordPracticeSeconds, readCodeDraft, readEditorSettings, readLocalMasteryRecord, writeArenaLanguage, writeCodeDraft, writeEditorSettings, writeLocalMasteryRecord, type EditorSettings } from "@/features/assessments/local-mastery-store";
+import { clearCodeDraft, countLocalVivaAttempt, DEFAULT_EDITOR_SETTINGS, resolveLocalLearnerId, hasLocalVivaAttempt, markMissionCompleted, practiceSecondsBetween, readArenaLanguage, readPracticeSeconds, recordPracticeSeconds, readCodeDraft, readEditorSettings, readLocalMasteryRecord, writeArenaLanguage, writeCodeDraft, writeEditorSettings, writeLocalMasteryRecord, type EditorSettings } from "@/features/assessments/local-mastery-store";
 import { MagneticButton } from "@/components/ui/magnetic-button";
 import { AnimatedNumber } from "@/components/ui/text-animation";
 import { isStoredArenaSession, readStoredArenaSessions, SESSION_HISTORY_STORAGE_KEY, SESSION_STORAGE_KEY } from "@/features/integrity/session-storage";
@@ -179,7 +179,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
-        const id = initialLearnerId ?? getOrCreateBrowserLearnerId();
+        const id = resolveLocalLearnerId(initialLearnerId);
         setLearnerId(id);
         localPythonMastery.current = readLocalMasteryRecord(id).mastery;
         setEditorSettings(readEditorSettings(id));
