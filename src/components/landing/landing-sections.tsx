@@ -12,9 +12,9 @@ import { SUPPORTED_CODE_LANGUAGES } from "@/features/code-execution/validation";
 export function LandingStats() {
   const concepts = new Set(LEARNING_MISSIONS.map((mission) => mission.conceptId)).size;
   const stats = [
-    { value: concepts, label: "Concepts mapped" },
-    { value: LEARNING_MISSIONS.length, label: "Focused missions" },
-    { value: SUPPORTED_CODE_LANGUAGES.length, label: "Languages ready" },
+    { value: concepts, label: "Concepts" },
+    { value: LEARNING_MISSIONS.length, label: "Missions" },
+    { value: SUPPORTED_CODE_LANGUAGES.length, label: "Languages" },
   ];
   return <div className="grid grid-cols-3 border-y border-white/10 py-5 sm:max-w-xl sm:py-6">
     {stats.map((stat) => <div key={stat.label} className="border-l border-white/10 pl-4 first:border-0 first:pl-0 sm:pl-6">
@@ -63,9 +63,9 @@ export function MarqueeStrip() {
 
 export function HowItWorks() {
   const steps = [
-    { number: "01", title: "Diagnose", description: "See which ideas are solid—and where practice will unlock more." },
-    { number: "02", title: "Practice", description: "Work through focused missions with hints at the right level." },
-    { number: "03", title: "Master", description: "Build a durable map of concepts and what to revisit next." },
+    { number: "01", title: "Check", description: "Answer 12 questions to find your weakest concept." },
+    { number: "02", title: "Practise", description: "Solve coding missions with hints, hidden tests, and a short viva." },
+    { number: "03", title: "Review", description: "See your concept progress and what to revisit next." },
   ];
   return <div className="relative grid gap-8 md:grid-cols-3"><motion.svg className="pointer-events-none absolute left-[11%] right-[11%] top-6 hidden h-10 w-[78%] md:block" viewBox="0 0 800 40" fill="none" aria-hidden="true"><motion.path d="M8 20H792" stroke="rgba(232,185,106,.5)" strokeWidth="1" strokeDasharray="4 8" initial={{ pathLength: 0 }} whileInView={{ pathLength: 1 }} viewport={{ once: true, amount: 0.15 }} transition={{ duration: 1.2, ease: "easeOut" }} /></motion.svg>{steps.map((step, index) => <TiltCard key={step.number}><motion.article className="glass-card group relative h-full rounded-2xl p-6 transition-colors hover:border-brand/40" initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.15 }} transition={{ type: "spring", stiffness: 120, damping: 20, delay: index * 0.08 }}><span className="relative z-10 grid size-10 place-items-center rounded-full border border-brand/40 bg-canvas text-xs font-bold text-brand shadow-[0_0_24px_rgba(232,185,106,.14)]">{step.number}</span><h3 className="mt-12 text-xl font-medium text-white">{step.title}</h3><p className="mt-3 text-sm leading-6 text-white/45">{step.description}</p></motion.article></TiltCard>)}</div>;
 }
