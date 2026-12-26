@@ -63,10 +63,10 @@ export default function ParentReportPage() {
       <PageIntro
         eyebrow="Parent report"
         title="This week's progress."
-        description="This week's practice, in one page."
+        description="Missions, streak, and topic progress in one page."
       />
       {!report ? (
-        <p role="status" className="text-sm text-muted">Building your report…</p>
+        <div role="status" aria-label="Loading report" className="space-y-3"><div className="h-4 w-40 skeleton-shimmer rounded-full bg-white/10" /><div className="h-24 skeleton-shimmer rounded-2xl border border-white/10 bg-white/[.03]" /></div>
       ) : !report.hasAnyRecord ? (
         <SectionCard>
           <h2 className="text-lg font-bold text-ink">Practice has not started yet</h2>
