@@ -1,4 +1,4 @@
-import { canonicalLocalLearnerId, localStorageKeysWithPrefix } from "@/features/assessments/local-mastery-store";
+import { canonicalLocalLearnerId } from "@/features/assessments/local-mastery-store";
 /**
  * Pure helpers for the growth features: WhatsApp share links, the daily
  * challenge pick, learn-from-mistakes derivation, parent-report summary,
@@ -99,13 +99,9 @@ function isDailyRecord(value: unknown): value is DailyRecord {
 
 export function readDailyRecords(learnerId: string): DailyRecord[] {
   try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(dailyRecordKey(learnerId)) ?? "null");
     const byDate = new Map<string, DailyRecord>();
-    for (const key of [dailyRecordKey(learnerId), ...localStorageKeysWithPrefix("skillpath:daily:")]) {
-      try {
-        const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? "null");
-        for (const record of Array.isArray(parsed) ? parsed.filter(isDailyRecord) : []) byDate.set(record.dateKey, record);
-      } catch { /* skip unreadable legacy list */ }
-    }
+    for (const record of Array.isArray(parsed) ? parsed.filter(isDailyRecord) : []) byDate.set(record.dateKey, record);
     return [...byDate.values()].sort((a, b) => a.dateKey.localeCompare(b.dateKey)).slice(-90);
   } catch {
     return [];
