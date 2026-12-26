@@ -33,12 +33,12 @@ import { buildSampleRunProgram, formatSampleResult, parseSampleRunOutput, sample
 
 const Monaco = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
-  loading: () => <div role="status" className="grid h-[390px] place-items-center bg-[#101b22] text-sm text-white/55">Loading editor…</div>,
+  loading: () => <div role="status" aria-label="Loading editor" className="h-[390px] space-y-3 bg-[#101b22] p-5"><div className="h-4 w-40 skeleton-shimmer rounded-full bg-white/10" /><div className="h-4 w-3/4 skeleton-shimmer rounded-full bg-white/[.07]" /><div className="h-4 w-2/3 skeleton-shimmer rounded-full bg-white/[.07]" /><div className="h-4 w-1/2 skeleton-shimmer rounded-full bg-white/[.07]" /></div>,
 });
 
 const SessionReplay = dynamic(() => import("@/components/coding/session-replay").then((mod) => mod.SessionReplay), {
   ssr: false,
-  loading: () => <p role="status" className="rounded-xl border border-white/10 px-4 py-3 text-xs text-white/50">Loading…</p>,
+  loading: () => <div role="status" aria-label="Loading" className="space-y-2 rounded-xl border border-white/10 px-4 py-3"><div className="h-3 w-32 skeleton-shimmer rounded-full bg-white/10" /><div className="h-3 w-2/3 skeleton-shimmer rounded-full bg-white/[.07]" /></div>,
 });
 
 function isApiFailure(payload: unknown): payload is Extract<ApiResponse<CodeExecutionResult>, { ok: false }> {
