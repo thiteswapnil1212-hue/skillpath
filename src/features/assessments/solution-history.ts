@@ -1,4 +1,4 @@
-import { canonicalLocalLearnerId, localStorageKeysWithPrefix } from "@/features/assessments/local-mastery-store";
+import { canonicalLocalLearnerId } from "@/features/assessments/local-mastery-store";
 /**
  * Solution attempt history (F13): one record per real hidden-test submit
  * in this browser — date, language, tests passed, and the highest hint
@@ -40,19 +40,9 @@ export function withAttempt(list: readonly AttemptRecord[], attempt: AttemptReco
 
 export function readAttempts(learnerId: string, missionId?: string): AttemptRecord[] {
   try {
-    // Merge legacy per-id attempt lists into the canonical record.
-    const seen = new Set<string>();
-    const records: AttemptRecord[] = [];
-    for (const key of [attemptHistoryKey(learnerId), ...localStorageKeysWithPrefix("skillpath:attempts:")]) {
-      try {
-        const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? "null");
-        for (const record of Array.isArray(parsed) ? parsed.filter(isAttemptRecord) : []) {
-          const stamp = `${record.missionId}|${record.at}|${record.language}|${record.passed}/${record.total}`;
-          if (!seen.has(stamp)) { seen.add(stamp); records.push(record); }
-        }
-      } catch { /* skip unreadable legacy list */ }
-    }
-    records.sort((a, b) => a.at.localeCompare(b.at));
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(attemptHistoryKey(learnerId)) ?? "null");
+    const records = (Array.isArray(parsed) ? parsed.filter(isAttemptRecord) : [])
+      .sort((a, b) => a.at.localeCompare(b.at));
     return missionId ? records.filter((record) => record.missionId === missionId) : records;
   } catch {
     return [];
