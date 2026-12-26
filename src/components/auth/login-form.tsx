@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, GraduationCap, LockKeyhole, Mail, Presentation, Sparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { AppRole } from "@/lib/auth/authorization";
@@ -27,7 +26,6 @@ type AuthResponse = {
 };
 
 export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleMismatch?: boolean }) {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -83,8 +81,9 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
           setPending(false);
           return;
         }
-        router.replace(workspacePaths[payload.data.role ?? "student"]);
-        router.refresh();
+        // Hard navigation: a soft replace can briefly render the previous
+        // account's workspace (stale heading) from the router cache.
+        window.location.assign(workspacePaths[payload.data.role ?? "student"]);
         return;
       }
 
@@ -98,8 +97,7 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
         if (!payload.ok && payload.error.code === "AUTH_NOT_CONFIGURED") {
           await signInWithDemoFallback();
           setPassword("");
-          router.replace(workspacePaths[role]);
-          router.refresh();
+          window.location.assign(workspacePaths[role]);
           return;
         }
         throw new Error(payload.ok ? `${role} sign-in could not be completed.` : payload.error.message);
@@ -108,8 +106,7 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
       setPassword("");
       // The account's role wins over the page's role: a teacher account that
       // signs in on the student page lands in the teacher workspace.
-      router.replace(workspacePaths[payload.data.role ?? role]);
-      router.refresh();
+      window.location.assign(workspacePaths[payload.data.role ?? role]);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : `${role} sign-in could not be completed.`);
       setPending(false);
