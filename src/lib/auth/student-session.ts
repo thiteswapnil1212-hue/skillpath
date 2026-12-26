@@ -59,12 +59,14 @@ export async function setDemoStudentSession(id: string): Promise<void> {
   };
   cookieStore.set(DEMO_STUDENT_COOKIE, id, options);
   cookieStore.set(LEARNER_COOKIE, id, options);
+  cookieStore.set("skillpath_identity", id, { ...options, httpOnly: false });
 }
 
 export async function clearDemoStudentSession(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(DEMO_STUDENT_COOKIE);
   cookieStore.delete(LEARNER_COOKIE);
+  cookieStore.delete("skillpath_identity");
 }
 
 export async function isDemoStudentIdentity(id: string): Promise<boolean> {
