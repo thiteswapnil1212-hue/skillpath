@@ -6,7 +6,10 @@ import { apiFailure } from "@/types/api";
  * created lazily per request so importing this route never throws when
  * the Neon environment is absent — demo mode answers 503 instead.
  */
-async function handle(request: Request): Promise<Response> {
+async function handle(
+  request: Request,
+  context: { params: Promise<{ path: string[] }> },
+): Promise<Response> {
   const auth = getNeonAuth();
   if (!auth) {
     return Response.json(apiFailure(
@@ -20,7 +23,7 @@ async function handle(request: Request): Promise<Response> {
   if (!handler) {
     return Response.json(apiFailure("METHOD_NOT_ALLOWED", "Method not allowed."), { status: 405 });
   }
-  return handler(request);
+  return handler(request, context);
 }
 
 export const GET = handle;
