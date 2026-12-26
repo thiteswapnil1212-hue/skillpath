@@ -8,7 +8,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { WhatsAppShareButton } from "@/components/teacher/whatsapp-share";
 import { LEARNING_MISSIONS, conceptTitle } from "@/data/learning";
 import {
-  getOrCreateBrowserLearnerId,
+  resolveLocalLearnerId,
   isDemoSampleMastery,
   readCompletedMissions,
   readLocalMasteryRecord,
@@ -27,7 +27,7 @@ export default function ParentReportPage() {
   const [report, setReport] = useState<ParentReportData | null>(null);
 
   useEffect(() => {
-    const learnerId = getOrCreateBrowserLearnerId();
+    const learnerId = resolveLocalLearnerId();
     const attempts = readAttempts(learnerId);
     const daily = readDailyRecords(learnerId);
     const activeDays = new Set<string>([
