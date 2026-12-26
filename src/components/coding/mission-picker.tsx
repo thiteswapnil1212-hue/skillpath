@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Search } from "lucide-react";
-import { getOrCreateBrowserLearnerId, MISSION_COMPLETED_EVENT, readCompletedMissions } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId, MISSION_COMPLETED_EVENT, readCompletedMissions } from "@/features/assessments/local-mastery-store";
 
 export interface PickerMission {
   id: string;
@@ -31,7 +31,7 @@ export function MissionPicker({ missions, currentMissionId, learnerId }: { missi
   useEffect(() => {
     const refresh = () => {
       try {
-        const id = learnerId ?? getOrCreateBrowserLearnerId();
+        const id = resolveLocalLearnerId(learnerId);
         setCompleted(new Set(readCompletedMissions(id)));
       } catch {
         setCompleted(new Set());
