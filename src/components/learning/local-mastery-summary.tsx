@@ -2,14 +2,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { conceptTitle, LEARNING_MISSIONS } from "@/data/learning";
-import { getOrCreateBrowserLearnerId, isDemoSampleMastery, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId, isDemoSampleMastery, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import type { ConceptMastery } from "@/types/domain";
 /** Local check-in/mission estimates, same record as workspace/parent report. */
 export function LocalMasterySummary() {
   const [mastery, setMastery] = useState<ConceptMastery[]>([]);
   useEffect(() => {
     try {
-      const record = readLocalMasteryRecord(getOrCreateBrowserLearnerId());
+      const record = readLocalMasteryRecord(resolveLocalLearnerId());
       setMastery(isDemoSampleMastery(record.mastery) ? [] : record.mastery);
     } catch { setMastery([]); }
   }, []);
@@ -41,7 +41,7 @@ export function LearnNextStep() {
   const [weakest, setWeakest] = useState<string | null>(null);
   useEffect(() => {
     try {
-      const record = readLocalMasteryRecord(getOrCreateBrowserLearnerId());
+      const record = readLocalMasteryRecord(resolveLocalLearnerId());
       const real = isDemoSampleMastery(record.mastery) ? [] : record.mastery;
       if (real.length === 0 && !record.assessmentResult) { setState("none"); return; }
       setWeakest([...real].sort((a, b) => a.probability - b.probability)[0]?.conceptId ?? null);
