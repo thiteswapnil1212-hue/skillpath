@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { scoreAssessment } from "@/features/assessments/question-bank";
-import { countLocalVivaAttempt, hasLocalVivaAttempt, mergeLocalMasteryRecords, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { countLocalVivaAttempt, hasLocalVivaAttempt, mergeLocalMasteryRecords, readCodeDraft, readLocalMasteryRecord, resolveLocalLearnerId, writeCodeDraft, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import { selectNextMission } from "@/features/adaptive-learning";
 import { LEARNING_MISSIONS } from "@/data/learning";
 
@@ -73,5 +73,30 @@ describe("canonical record merge (consistency)", () => {
     expect(merged.mastery.find((item) => item.conceptId === "loops")?.probability).toBe(0.57);
     expect(merged.mastery.find((item) => item.conceptId === "arrays")?.probability).toBe(0.89);
     expect(merged.completedMissions?.sort()).toEqual(["array-sum", "loop-count"]);
+  });
+});
+
+describe("account isolation (local records)", () => {
+  it("a new account never reads another identity's mastery, completions or drafts", () => {
+    vi.stubGlobal("window", { localStorage: makeStorage() });
+    vi.stubGlobal("document", { cookie: "" });
+    writeLocalMasteryRecord("account-a", {
+      mastery: [{ conceptId: "loops", probability: 1 }],
+      completedMissions: ["loop-count"],
+    });
+    writeCodeDraft("account-a", "loop-count", "python", "secret draft");
+    const fresh = readLocalMasteryRecord("account-b");
+    expect(fresh.mastery).toEqual([]);
+    expect(fresh.completedMissions ?? []).toEqual([]);
+    expect(readCodeDraft("account-b", "loop-count", "python")).toBeNull();
+    expect(readLocalMasteryRecord("account-a").mastery).toHaveLength(1);
+  });
+
+  it("resolveLocalLearnerId prefers explicit id, then identity cookie", () => {
+    vi.stubGlobal("window", { localStorage: makeStorage(), crypto: { randomUUID: () => "guest-id-1234" } });
+    vi.stubGlobal("document", { cookie: "skillpath_identity=account-b" });
+    expect(resolveLocalLearnerId("account-a")).toBe("account-a");
+    expect(resolveLocalLearnerId()).toBe("account-b");
+    expect(resolveLocalLearnerId(null)).toBe("account-b");
   });
 });
