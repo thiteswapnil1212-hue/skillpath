@@ -60,14 +60,14 @@ export function MasteryList({ learnerId, demoMode = false }: { learnerId: string
         <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.12em] text-brand"><Sparkles size={13} /> Suggested mission</p>
         <h3 className="mt-2 text-sm font-bold text-ink">{nextMission.title}</h3>
         <p className="mt-1 text-xs leading-5 text-muted">{nextMission.description}</p>
-        <p className="mt-2 inline-flex items-center gap-1 text-[10px] text-muted"><Clock3 size={12} /> {nextMission.estimatedMinutes} min · {conceptTitle(nextMission.conceptId)} · lowest mastery with unlocked prerequisites</p>
-        <Link href={nextMission.id in ARENA_MISSION_DETAILS ? `/arena?mission=${nextMission.id}` : "/arena"} className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-brand hover:text-brand-dark">Open practice space <ArrowRight size={14} /></Link>
+        <p className="mt-2 inline-flex items-center gap-1 text-[10px] text-muted"><Clock3 size={12} /> {nextMission.estimatedMinutes} min · {conceptTitle(nextMission.conceptId)} · lowest mastery, prerequisites complete</p>
+        <Link href={nextMission.id in ARENA_MISSION_DETAILS ? `/arena?mission=${nextMission.id}` : "/arena"} className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-brand hover:text-brand-dark">Open the mission <ArrowRight size={14} /></Link>
       </div>}
       {allMastered && <div className="mt-5 rounded-xl border border-brand/25 bg-brand/[.06] p-4">
         <p className="text-sm font-bold text-ink">All six concepts are at the mastery bar.</p>
         <p className="mt-1 text-xs leading-5 text-muted">Revisit missions to keep concepts fresh.</p>
       </div>}
-      <Link href="/assessment" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-brand hover:text-brand-dark">Take a quick check-in <ArrowRight size={15} /></Link>
+      <Link href="/assessment" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-brand hover:text-brand-dark">Retake the check-in <ArrowRight size={15} /></Link>
     </SectionCard>
   );
 }
