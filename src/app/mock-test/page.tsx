@@ -6,7 +6,7 @@ import { PageIntro, PageLayout } from "@/components/layout/page-layout";
 import { SectionCard } from "@/components/ui/section-card";
 import { LEARNING_MISSIONS, conceptTitle } from "@/data/learning";
 import { getPublicQuestions, scoreAssessment } from "@/features/assessments/question-bank";
-import { getOrCreateBrowserLearnerId, readCompletedMissions, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId, readCompletedMissions, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import {
   MOCK_TEST_MINUTES,
   conceptBreakdown,
@@ -38,7 +38,7 @@ export default function MockTestPage() {
 
   useEffect(() => {
     try {
-      setHistory(readMockTestRecords(getOrCreateBrowserLearnerId()).slice(-5).reverse());
+      setHistory(readMockTestRecords(resolveLocalLearnerId()).slice(-5).reverse());
     } catch {
       setHistory([]);
     }
@@ -72,7 +72,7 @@ export default function MockTestPage() {
 
   function finish() {
     if (phase !== "running") return;
-    const learnerId = getOrCreateBrowserLearnerId();
+    const learnerId = resolveLocalLearnerId();
     const answered = questions
       .filter((question) => answers[question.id])
       .map((question) => ({ questionId: question.id, choiceId: answers[question.id] }));
