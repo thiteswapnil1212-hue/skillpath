@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Bookmark, BookmarkCheck } from "lucide-react";
-import { getOrCreateBrowserLearnerId } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId } from "@/features/assessments/local-mastery-store";
 import { isBookmarked, toggleBookmark, type Bookmark as BookmarkRecord } from "@/features/assessments/bookmarks";
 
 /** Save/remove a mission or concept note in this browser (F29). */
@@ -11,7 +11,7 @@ export function BookmarkButton({ kind, id, title, href }: { kind: BookmarkRecord
 
   useEffect(() => {
     try {
-      setSaved(isBookmarked(getOrCreateBrowserLearnerId(), kind, id));
+      setSaved(isBookmarked(resolveLocalLearnerId(), kind, id));
     } catch {
       setSaved(false);
     }
@@ -24,7 +24,7 @@ export function BookmarkButton({ kind, id, title, href }: { kind: BookmarkRecord
       aria-label={saved ? `Remove bookmark for ${title}` : `Bookmark ${title} to revisit later`}
       onClick={() => {
         try {
-          setSaved(toggleBookmark(getOrCreateBrowserLearnerId(), {
+          setSaved(toggleBookmark(resolveLocalLearnerId(), {
             kind,
             id,
             title,
