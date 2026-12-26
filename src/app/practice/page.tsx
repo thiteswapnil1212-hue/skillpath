@@ -6,7 +6,7 @@ import { PageIntro, PageLayout } from "@/components/layout/page-layout";
 import { SectionCard } from "@/components/ui/section-card";
 import { CONCEPT_TITLES, conceptTitle } from "@/data/learning";
 import { getPracticeQuestions, scoreAssessment } from "@/features/assessments/question-bank";
-import { getOrCreateBrowserLearnerId, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import type { AssessmentQuestion, AssessmentResult } from "@/types/domain";
 
 const CONCEPT_IDS = Object.keys(CONCEPT_TITLES);
@@ -41,7 +41,7 @@ export default function PracticePage() {
       .filter((question) => answers[question.id])
       .map((question) => ({ questionId: question.id, choiceId: answers[question.id] }));
     if (answered.length === 0) return;
-    const learnerId = getOrCreateBrowserLearnerId();
+    const learnerId = resolveLocalLearnerId();
     const current = readLocalMasteryRecord(learnerId);
     const scored = scoreAssessment(answered, current.mastery);
     writeLocalMasteryRecord(learnerId, { ...current, mastery: scored.mastery });
