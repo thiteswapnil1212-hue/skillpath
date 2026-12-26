@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, LockKeyhole } from "lucide-react";
 import { PageLayout, PageIntro } from "@/components/layout/page-layout";
-import { Badge } from "@/components/ui/badge";
 import { ConceptMap } from "@/components/learning/concept-map";
 import { LearnNextStep, LocalMasterySummary } from "@/components/learning/local-mastery-summary";
 import { ReviewDue } from "@/components/learning/review-due";
@@ -26,8 +25,7 @@ export default async function LearningPage() {
 
   return (
     <PageLayout>
-      <PageIntro eyebrow="Learning path" title="Build from the ground up." description="A connected route through the concepts that unlock what comes next.">
-        <Badge tone="gold">{CONCEPT_GRAPH.length} CONCEPTS</Badge>
+      <PageIntro eyebrow="Learning path" title="Your concept map" description="Six concepts in prerequisite order, with your progress on each one.">
       </PageIntro>
 
       <ReviewDue />
@@ -36,9 +34,8 @@ export default async function LearningPage() {
         <section className="surface-card noise-overlay overflow-hidden rounded-2xl border border-white/10 bg-[#111619]">
           <div className="flex flex-wrap items-end justify-between gap-5 border-b border-white/10 px-5 py-5 sm:px-7">
             <div>
-              <p className="eyebrow text-brand">Foundations / Fluency</p>
-              <h2 className="mt-2 text-2xl font-semibold tracking-[-.04em] text-white">Your concept map</h2>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-white/50">Follow the prerequisite route. Each node shows where your understanding stands today.</p>
+              <h2 className="text-2xl font-semibold tracking-[-.04em] text-white">Concepts in order</h2>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-white/50">Learn each concept before the ones that depend on it.</p>
             </div>
             <div className="rounded-xl border border-white/10 bg-white/[.03] px-3 py-2 text-right">
               <p className="text-[10px] font-bold uppercase tracking-[.14em] text-white/40">Path progress</p>
@@ -59,16 +56,15 @@ export default async function LearningPage() {
           <section className="glass-card rounded-2xl p-6">
             <p className="eyebrow text-white/45">How the path works</p>
             <div className="mt-5 space-y-4">
-              {["Check your starting point", "Practice the next idea", "Unlock what follows"].map((step, index) => <div key={step} className="flex items-start gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-lg border border-brand/25 bg-brand/[.08] text-xs font-bold text-brand">{index + 1}</span><p className="pt-1 text-sm text-white/65">{step}</p></div>)}
+              {["Take the check-in", "Practise the next concept", "Move to the next concept"].map((step, index) => <div key={step} className="flex items-start gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-lg border border-brand/25 bg-brand/[.08] text-xs font-bold text-brand">{index + 1}</span><p className="pt-1 text-sm text-white/65">{step}</p></div>)}
             </div>
           </section>
         </aside>
       </div>
 
       <section className="mt-8">
-        <p className="eyebrow text-brand">Read the idea first</p>
         <h2 className="mt-2 text-2xl font-semibold tracking-[-.04em] text-white">Concept notes</h2>
-        <p className="mt-2 max-w-xl text-sm leading-6 text-white/50">Short lesson notes for every concept — the same material the study-hint mentor searches. Read one, then practise it in the arena.</p>
+        <p className="mt-2 max-w-xl text-sm leading-6 text-white/50">Short notes for every concept. Read one, then practise it in the arena.</p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {CONCEPT_GRAPH.map((concept) => <Link key={concept.id} href={`/learn/${concept.id}`} className="rounded-2xl border border-white/10 bg-[#111619] p-5 transition hover:border-brand/50">
             <span className="block text-base font-bold text-white">{concept.title}</span>
