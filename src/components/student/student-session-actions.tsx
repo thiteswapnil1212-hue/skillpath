@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 
 export function StudentSessionActions({ role = "student", email, demoMode }: { role?: "student" | "teacher"; email: string; demoMode: boolean }) {
-  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -19,8 +17,9 @@ export function StudentSessionActions({ role = "student", email, demoMode }: { r
         ? (role === "student" ? "/api/student/demo-login" : "/api/teacher/demo-login")
         : "/api/auth/signout", { method: demoMode ? "DELETE" : "POST" });
       if (!response.ok) throw new Error("Could not sign out.");
-      router.replace(`/login/${role}`);
-      router.refresh();
+      // Hard navigation so no cached workspace of this account renders
+      // for the next person signing in on this browser.
+      window.location.assign(`/login/${role}`);
     } catch (signOutError) {
       setError(signOutError instanceof Error ? signOutError.message : "Could not sign out.");
       setPending(false);
