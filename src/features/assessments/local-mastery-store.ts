@@ -33,15 +33,40 @@ export interface LocalMasteryRecord {
   completedMissions?: string[];
 }
 
+/**
+ * Local progress is scoped per identity: a signed-in account, a demo
+ * session and an anonymous guest each own a separate browser record,
+ * keyed by that identity's id. Records are never merged across
+ * identities — a new account in a used browser starts clean (the one
+ * designed exception is the server-side anonymous-to-account mastery
+ * migration on sign-in, which moves the anonymous row, not local data).
+ */
 export function canonicalLocalLearnerId(learnerId: string): string {
-  // ONE canonical browser learner record: guest, demo-session (a UUID
-  // cookie, not a "demo-" prefix) and signed-in surfaces all read/write
-  // the same local record, so mastery/counts never split across ids.
-  // Server-side account data stays separate; this is browser-local only.
-  if (typeof window !== "undefined") {
-    try { return getOrCreateBrowserLearnerId(); } catch { return learnerId; }
-  }
   return learnerId;
+}
+
+/**
+ * Non-httpOnly cookie the server sets on sign-in/sign-up/demo entry and
+ * clears on sign-out, carrying only the current identity id so client
+ * surfaces without a server-passed id scope local progress to the same
+ * account. It is not a credential; tampering only re-scopes local data.
+ */
+export const IDENTITY_COOKIE = "skillpath_identity";
+
+function identityFromCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)skillpath_identity=([^;]+)/);
+  if (!match) return null;
+  try {
+    const value = decodeURIComponent(match[1]).trim();
+    return /^[A-Za-z0-9_-]{8,128}$/.test(value) ? value : null;
+  } catch { return null; }
+}
+
+/** Explicit server-passed id wins; else the identity cookie; else guest. */
+export function resolveLocalLearnerId(explicitId?: string | null): string {
+  if (explicitId?.trim()) return explicitId;
+  return identityFromCookie() ?? getOrCreateBrowserLearnerId();
 }
 
 /** All localStorage keys with a prefix (empty when enumeration unsupported). */
@@ -133,32 +158,13 @@ function parseLocalMasteryRecord(raw: string | null): LocalMasteryRecord {
   };
 }
 
-/**
- * Reads the canonical record, migrating/merging any legacy per-id
- * records (guest UUID, demo-session UUID, signed-in id) into it so no
- * surface ever shows a split or stale copy. Legacy keys are left in
- * place (read-old, write-canonical); the merged record is persisted.
- */
+/** Reads only this identity's record — never another account's. */
 export function readLocalMasteryRecord(learnerId: string): LocalMasteryRecord {
-  const canonicalKey = storageKey(learnerId);
-  let merged = parseLocalMasteryRecord(window.localStorage.getItem(canonicalKey));
-  let migrated = false;
-  for (const key of localStorageKeysWithPrefix("skillpath:mastery:")) {
-    if (key === canonicalKey || key.includes(":viva:")) continue;
-    try {
-      const legacy = parseLocalMasteryRecord(window.localStorage.getItem(key));
-      if (isDemoSampleMastery(legacy.mastery) && !legacy.assessmentResult && !(legacy.completedMissions?.length)) continue;
-      const next = mergeLocalMasteryRecords(merged, legacy);
-      if (JSON.stringify(next) !== JSON.stringify(merged)) { merged = next; migrated = true; }
-    } catch { /* skip unreadable legacy record */ }
+  const record = parseLocalMasteryRecord(window.localStorage.getItem(storageKey(learnerId)));
+  if (isDemoSampleMastery(record.mastery) && !record.assessmentResult && !(record.completedMissions?.length)) {
+    return { ...record, mastery: [] };
   }
-  if (isDemoSampleMastery(merged.mastery) && !merged.assessmentResult && !(merged.completedMissions?.length)) {
-    merged = { ...merged, mastery: [] };
-  }
-  if (migrated) {
-    try { window.localStorage.setItem(canonicalKey, JSON.stringify(merged)); } catch { /* best-effort */ }
-  }
-  return merged;
+  return record;
 }
 
 export function writeLocalMasteryRecord(learnerId: string, record: LocalMasteryRecord): void {
@@ -225,15 +231,7 @@ export function codeDraftKey(learnerId: string, missionId: string, language: str
 }
 
 export function readCodeDraft(learnerId: string, missionId: string, language: string): string | null {
-  const canonical = window.localStorage.getItem(codeDraftKey(learnerId, missionId, language));
-  if (canonical !== null) return canonical;
-  for (const key of localStorageKeysWithPrefix("skillpath:draft:")) {
-    if (key.endsWith(`:${missionId}:${language}`)) {
-      const legacy = window.localStorage.getItem(key);
-      if (legacy !== null) { try { writeCodeDraft(learnerId, missionId, language, legacy); } catch { /* best-effort */ } return legacy; }
-    }
-  }
-  return null;
+  return window.localStorage.getItem(codeDraftKey(learnerId, missionId, language));
 }
 
 export function writeCodeDraft(learnerId: string, missionId: string, language: string, source: string): void {
@@ -267,12 +265,7 @@ export function arenaLanguageKey(learnerId: string): string {
 
 export function readArenaLanguage(learnerId: string): ArenaLanguage | null {
   const stored = window.localStorage.getItem(arenaLanguageKey(learnerId));
-  if (isArenaLanguage(stored)) return stored;
-  for (const key of localStorageKeysWithPrefix("skillpath:arena-language:")) {
-    const legacy = window.localStorage.getItem(key);
-    if (isArenaLanguage(legacy)) { try { writeArenaLanguage(learnerId, legacy); } catch { /* best-effort */ } return legacy; }
-  }
-  return null;
+  return isArenaLanguage(stored) ? stored : null;
 }
 
 export function writeArenaLanguage(learnerId: string, language: ArenaLanguage): void {
