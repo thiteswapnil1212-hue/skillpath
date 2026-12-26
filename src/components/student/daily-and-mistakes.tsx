@@ -6,7 +6,7 @@ import { CalendarCheck, Flame, History } from "lucide-react";
 import { SectionCard } from "@/components/ui/section-card";
 import { CONCEPT_TITLES, LEARNING_MISSIONS, conceptTitle } from "@/data/learning";
 import {
-  getOrCreateBrowserLearnerId,
+  resolveLocalLearnerId,
   readCompletedMissions,
   readLocalMasteryRecord,
   writeLocalMasteryRecord,
@@ -57,7 +57,7 @@ export function DailyAndMistakes() {
   }, [records, learnerId]);
 
   useEffect(() => {
-    const id = getOrCreateBrowserLearnerId();
+    const id = resolveLocalLearnerId();
     setLearnerId(id);
     setRecords(readDailyRecords(id));
   }, []);
