@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import type { Concept, ConceptId } from "@/types/domain";
 import { isConceptEligible } from "@/features/adaptive-learning";
 import { ARENA_MISSION_DETAILS, LEARNING_MISSIONS } from "@/data/learning";
-import { getOrCreateBrowserLearnerId, isDemoSampleMastery, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId, isDemoSampleMastery, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 
 type Point = { x: number; y: number };
 const positions: Record<string, Point> = {
@@ -30,7 +30,7 @@ export function ConceptMap({ concepts, mastery: serverMastery }: { concepts: rea
   const [localMastery, setLocalMastery] = useState<Record<string, number> | null>(null);
   useEffect(() => {
     try {
-      const record = readLocalMasteryRecord(getOrCreateBrowserLearnerId());
+      const record = readLocalMasteryRecord(resolveLocalLearnerId());
       if (record.mastery.length > 0 && !isDemoSampleMastery(record.mastery)) {
         setLocalMastery(Object.fromEntries(record.mastery.map((item) => [item.conceptId, item.probability])));
       }
