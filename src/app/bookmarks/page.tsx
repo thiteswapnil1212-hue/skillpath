@@ -5,7 +5,7 @@ import Link from "next/link";
 import { PageIntro, PageLayout } from "@/components/layout/page-layout";
 import { SectionCard } from "@/components/ui/section-card";
 import { Badge } from "@/components/ui/badge";
-import { getOrCreateBrowserLearnerId } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId } from "@/features/assessments/local-mastery-store";
 import { readBookmarks, toggleBookmark, type Bookmark } from "@/features/assessments/bookmarks";
 
 /**
@@ -18,7 +18,7 @@ export default function BookmarksPage() {
 
   useEffect(() => {
     try {
-      setBookmarks(readBookmarks(getOrCreateBrowserLearnerId()));
+      setBookmarks(readBookmarks(resolveLocalLearnerId()));
     } catch {
       setBookmarks([]);
     }
@@ -27,8 +27,8 @@ export default function BookmarksPage() {
 
   function remove(bookmark: Bookmark) {
     try {
-      toggleBookmark(getOrCreateBrowserLearnerId(), bookmark);
-      setBookmarks(readBookmarks(getOrCreateBrowserLearnerId()));
+      toggleBookmark(resolveLocalLearnerId(), bookmark);
+      setBookmarks(readBookmarks(resolveLocalLearnerId()));
     } catch {
       // Bookmarks are best-effort local state.
     }
