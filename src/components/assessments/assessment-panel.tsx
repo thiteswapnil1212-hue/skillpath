@@ -9,7 +9,7 @@ import { AnimatedNumber } from "@/components/ui/text-animation";
 import { SectionCard } from "@/components/ui/section-card";
 import { scoreAssessment } from "@/features/assessments/question-bank";
 import { conceptTitle } from "@/data/learning";
-import { getOrCreateBrowserLearnerId, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import type { AssessmentQuestion, AssessmentResult } from "@/types/domain";
 
 export function AssessmentPanel({ initialQuestions, learnerId: initialLearnerId }: { initialQuestions: AssessmentQuestion[]; learnerId?: string }) {
@@ -25,7 +25,7 @@ export function AssessmentPanel({ initialQuestions, learnerId: initialLearnerId 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
-        const id = initialLearnerId ?? getOrCreateBrowserLearnerId();
+        const id = resolveLocalLearnerId(initialLearnerId);
         setLearnerId(id);
         const saved = readLocalMasteryRecord(id);
         if (saved.assessmentResult) setResult(saved.assessmentResult);
