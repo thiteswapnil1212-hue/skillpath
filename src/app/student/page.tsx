@@ -28,7 +28,7 @@ export default async function StudentPage() {
         <ClassAnnouncements />
         <DailyAndMistakes />
         <p className="border border-[var(--line)] bg-[var(--panel)] px-5 py-4 text-xs leading-5 text-muted">
-          A simple weekly report for parents: <Link href="/parent-report" className="font-bold text-brand hover:text-brand-dark">Open parent report</Link> — send it on WhatsApp or print it.
+          A weekly report for parents: <Link href="/parent-report" className="font-bold text-brand hover:text-brand-dark">Open parent report</Link> — send it on WhatsApp or print it.
         </p>
         <PublishedAssignments />
         <MasteryList learnerId={session.id} demoMode={session.mode === "demo"} />
