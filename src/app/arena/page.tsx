@@ -33,7 +33,7 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
     <PageIntro eyebrow="Coding arena" title={mission.title} description={mission.description} />
     <ReviewDue learnerId={session?.id} />
     <div className="mb-6">
-      <p className="glass-card mb-3 inline-flex flex-wrap items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-semibold text-muted">Mission of the day: {missionOfTheDay.id === mission.id ? <span className="text-brand">{missionOfTheDay.title} — you are on it</span> : <Link href={`/arena?mission=${missionOfTheDay.id}`} className="font-bold text-brand hover:underline">{missionOfTheDay.title}</Link>} <span className="text-white/30">(same pick for everyone today)</span></p>
+      <p className="glass-card mb-3 inline-flex flex-wrap items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-semibold text-muted">Mission of the day: {missionOfTheDay.id === mission.id ? <span className="text-brand">{missionOfTheDay.title}</span> : <Link href={`/arena?mission=${missionOfTheDay.id}`} className="font-bold text-brand hover:underline">{missionOfTheDay.title}</Link>}</p>
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <p className="eyebrow">Mission {missionIndex + 1} of {arenaMissions.length}</p>
         <p className="text-[11px] font-semibold text-muted">{mission.estimatedMinutes} min · {mission.difficulty}</p>
@@ -47,12 +47,11 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
     <div className="grid gap-5 xl:grid-cols-[330px_1fr]">
       <aside className="space-y-4 xl:sticky xl:top-24 xl:self-start">
         <SectionCard>
-          <p className="eyebrow">Mission {missionIndex + 1} of {arenaMissions.length}</p>
-          <div className="mt-3"><Badge>{detail.badge}</Badge></div>
+          <Badge>{detail.badge}</Badge>
           <h2 className="mt-4 text-lg font-bold text-ink">The challenge</h2>
           <p className="mt-2 text-sm leading-6 text-muted">{detail.challenge}</p>
           <div className="mt-4 rounded-xl border border-[var(--line)] border-l-2 border-l-brand bg-[var(--panel-raised)] p-4"><div className="text-[10px] font-bold uppercase tracking-[0.13em] text-muted">Example</div><pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words text-xs leading-5 text-ink">{detail.example}</pre></div>
-          <Link href={`/learn/${mission.conceptId}`} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-brand hover:underline"><BookOpen size={13} /> Read the idea first</Link>
+          <Link href={`/learn/${mission.conceptId}`} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-brand hover:underline"><BookOpen size={13} /> Read the concept note</Link>
           <div className="mt-3"><BookmarkButton kind="mission" id={mission.id} title={mission.title} href={`/arena?mission=${mission.id}`} /></div>
           <div className="mt-4 space-y-2 text-xs leading-5 text-muted">{detail.checks.map((check) => <p key={check} className="flex items-start gap-2"><CheckCheck size={14} className="mt-0.5 shrink-0 text-brand" /> {check}</p>)}<p className="flex items-start gap-2"><Clock3 size={14} className="mt-0.5 shrink-0 text-brand" /> Suggested time: {mission.estimatedMinutes} minutes.</p></div>
         </SectionCard>
@@ -60,6 +59,6 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
       </aside>
       <section aria-label="Code editor and results"><CodeEditor key={mission.id} learnerId={session?.id} missionId={mission.id} /><AttemptHistory missionId={mission.id} learnerId={session?.id} /></section>
     </div>
-    <p className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-xs leading-5 text-muted"><strong className="text-ink">Python and JavaScript</strong> run visible code, hidden checks, and hostile-input timeout tests locally in your browser. <strong className="text-ink">TypeScript</strong> runs on the server for signed-in accounts.</p>
+    <p className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-xs leading-5 text-muted"><strong className="text-ink">Python and JavaScript</strong> run in your browser, including hidden checks. <strong className="text-ink">TypeScript</strong> runs on the server for signed-in accounts.</p>
   </PageLayout>;
 }
