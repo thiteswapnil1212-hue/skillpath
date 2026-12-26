@@ -10,7 +10,7 @@ import { conceptTitle } from "@/data/learning";
 import type { GeneratedQuestion, TeacherQuizSet, VisualExplanation } from "@/features/teacher-portal/contracts";
 import type { LearningEventType } from "@/features/student-portal/events";
 import type { ApiResponse } from "@/types/api";
-import { getOrCreateBrowserLearnerId, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import { readAttempts } from "@/features/assessments/solution-history";
 import { readDailyRecords } from "@/features/growth/helpers";
 import { calculateStreakDays } from "@/features/teacher-analytics/summary";
@@ -45,7 +45,7 @@ type StudentClass = { id: string; name: string; inviteCode: string; createdAt: s
 /** Same streak source as daily card/parent report: canonical local activity. */
 function localStreakDays(serverStreak?: number): number {
   try {
-    const learnerId = getOrCreateBrowserLearnerId();
+    const learnerId = resolveLocalLearnerId();
     const days = new Set<string>([
       ...readAttempts(learnerId).map((attempt) => attempt.at.slice(0, 10)),
       ...readDailyRecords(learnerId).map((record) => record.dateKey),
