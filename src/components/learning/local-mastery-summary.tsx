@@ -53,8 +53,8 @@ export function LearnNextStep() {
     return (
       <section className="rounded-2xl border border-white/10 bg-white/[.025] p-6">
         <p className="eyebrow text-brand">Your next step</p>
-        <h2 className="mt-4 text-2xl font-semibold tracking-[-.04em] text-white">Start with the check-in to light up your map.</h2>
-        <p className="mt-3 text-sm leading-6 text-white/50">Your first saved result will unlock a recommendation shaped around your progress.</p>
+        <h2 className="mt-4 text-2xl font-semibold tracking-[-.04em] text-white">Start with the check-in.</h2>
+        <p className="mt-3 text-sm leading-6 text-white/50">Your result will show which concept to practise first.</p>
         <Link href="/assessment" className="cta-shine mt-6 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark">Take the check-in</Link>
       </section>
     );
@@ -64,7 +64,7 @@ export function LearnNextStep() {
     <section className="rounded-2xl border border-brand/30 bg-white/[.025] p-6">
       <p className="eyebrow text-brand">Recommended next</p>
       <h2 className="mt-4 text-2xl font-semibold tracking-[-.04em] text-white">Practise {weakest ? conceptTitle(weakest) : "your weakest concept"}.</h2>
-      <p className="mt-3 text-sm leading-6 text-white/50">From your check-in — no need to redo it.</p>
+      <p className="mt-3 text-sm leading-6 text-white/50">Based on your check-in result.</p>
       <div className="mt-6 flex flex-wrap gap-3">
         {mission && <Link href={`/arena?mission=${mission.id}`} className="cta-shine inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark">{mission.title}</Link>}
         {weakest && <Link href={`/learn/${weakest}`} className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-white/80 hover:border-brand">Read the note</Link>}
