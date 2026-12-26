@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getOrCreateBrowserLearnerId } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId } from "@/features/assessments/local-mastery-store";
 import { readAttempts, type AttemptRecord } from "@/features/assessments/solution-history";
 
 /**
@@ -13,7 +13,7 @@ export function AttemptHistory({ missionId, learnerId: initialLearnerId }: { mis
 
   useEffect(() => {
     try {
-      const learnerId = initialLearnerId ?? getOrCreateBrowserLearnerId();
+      const learnerId = resolveLocalLearnerId(initialLearnerId);
       setAttempts(readAttempts(learnerId, missionId).slice(-50).reverse());
     } catch {
       setAttempts([]);
