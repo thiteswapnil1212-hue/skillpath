@@ -69,12 +69,16 @@ export async function setLearnerIdCookie(learnerId: string): Promise<void> {
   if (!LEARNER_ID_PATTERN.test(learnerId)) throw new TypeError("Invalid learner id.");
   const cookieStore = await cookies();
   cookieStore.set(LEARNER_COOKIE, learnerId, learnerCookieOptions());
+  // Client-readable identity id (not a credential) so browser-local
+  // progress scopes to this account; see resolveLocalLearnerId.
+  cookieStore.set("skillpath_identity", learnerId, { ...learnerCookieOptions(), httpOnly: false });
 }
 
 /** Drops the learner cookie so the next anonymous visit starts a fresh id. */
 export async function clearLearnerIdCookie(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(LEARNER_COOKIE);
+  cookieStore.delete("skillpath_identity");
 }
 
 function masteryFilePath(learnerId: string): string {
