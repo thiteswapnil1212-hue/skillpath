@@ -8,7 +8,6 @@ export default function LoadingPage() {
       <div className="h-4 w-full skeleton-shimmer rounded-full bg-white/[.07]" />
       <div className="h-4 w-2/3 skeleton-shimmer rounded-full bg-white/[.07]" />
       <div className="h-40 skeleton-shimmer rounded-2xl border border-white/10 bg-white/[.03]" />
-      <p className="text-xs font-semibold text-muted">Loading…</p>
     </div>
   </PageLayout>;
 }
