@@ -3,7 +3,7 @@
 import { Download } from "lucide-react";
 import { LEARNING_MISSIONS, conceptTitle } from "@/data/learning";
 import {
-  getOrCreateBrowserLearnerId,
+  resolveLocalLearnerId,
   isDemoSampleMastery,
   readCompletedMissions,
   readLocalMasteryRecord,
@@ -62,7 +62,7 @@ export function ExportProgress({ learnerId: initialLearnerId }: { learnerId?: st
         type="button"
         className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-brand/40 px-3.5 py-2.5 text-xs font-bold text-brand transition hover:bg-brand/10"
         onClick={() => {
-          const learnerId = initialLearnerId ?? getOrCreateBrowserLearnerId();
+          const learnerId = resolveLocalLearnerId(initialLearnerId);
           const record = readLocalMasteryRecord(learnerId);
           const csv = buildProgressCsv({
             // Demo sample estimates are not real records — never export them.
