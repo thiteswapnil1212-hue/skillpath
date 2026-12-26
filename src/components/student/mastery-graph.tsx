@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { ConceptMastery } from "@/types/domain";
 import { conceptTitle } from "@/data/learning";
-import { getOrCreateBrowserLearnerId, isDemoSampleMastery, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId, isDemoSampleMastery, readLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 
 /**
  * Mastery over time, from real local snapshots only. A snapshot is
@@ -20,7 +20,7 @@ export interface MasterySnapshot {
 
 export function masteryHistoryKey(learnerId: string): string {
   if (!learnerId.trim()) throw new TypeError("A learner id is required to access mastery history.");
-  return `skillpath:mastery-history:${learnerId.startsWith("demo-") && typeof window !== "undefined" ? getOrCreateBrowserLearnerId() : learnerId}`;
+  return `skillpath:mastery-history:${learnerId}`;
 }
 
 /** Pure: appends a snapshot only when the estimates actually changed. */
@@ -64,7 +64,7 @@ export function MasteryGraph({ learnerId: initialLearnerId }: { learnerId?: stri
 
   useEffect(() => {
     try {
-      const learnerId = initialLearnerId ?? getOrCreateBrowserLearnerId();
+      const learnerId = resolveLocalLearnerId(initialLearnerId);
       const saved = readLocalMasteryRecord(learnerId).mastery;
       // Demo sample estimates must not become "real" graph history.
       const mastery = isDemoSampleMastery(saved) ? [] : saved;
