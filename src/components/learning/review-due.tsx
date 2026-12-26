@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { RotateCcw } from "lucide-react";
 import { LEARNING_MISSIONS, conceptTitle } from "@/data/learning";
-import { getOrCreateBrowserLearnerId } from "@/features/assessments/local-mastery-store";
+import { resolveLocalLearnerId } from "@/features/assessments/local-mastery-store";
 import { dueReviews, readReviewRecords, type ReviewRecord } from "@/features/assessments/spaced-repetition";
 
 /**
@@ -19,7 +19,7 @@ export function ReviewDue({ learnerId: initialLearnerId }: { learnerId?: string 
 
   useEffect(() => {
     try {
-      const learnerId = initialLearnerId ?? getOrCreateBrowserLearnerId();
+      const learnerId = resolveLocalLearnerId(initialLearnerId);
       const records = readReviewRecords(learnerId);
       const now = new Date();
       setDue(dueReviews(records, now));
