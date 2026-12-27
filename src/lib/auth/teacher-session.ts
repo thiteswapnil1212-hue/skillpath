@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 
 const DEMO_TEACHER_COOKIE = "skillpath_demo_teacher_id";
+const DEMO_ACTIVE_COOKIE = "skillpath_demo_active";
 
 export type TeacherSession = { id: string; email: string; mode: "demo" | "authenticated" };
 
@@ -20,9 +21,15 @@ export function isTeacherDemoModeEnabled(): boolean {
 export async function getTeacherSession(): Promise<TeacherSession | null> {
   if (process.env.NODE_ENV === "test") return { id: "demo-teacher", email: "demo-teacher", mode: "demo" };
 
-  // A signed-in teacher account always wins over the demo cookie. Accounts
-  // whose role is student are not teacher sessions; they fall through to
-  // the demo check below and otherwise get a role-mismatch redirect.
+  // An actively entered demo wins over a signed-in account (see
+  // student-session); exiting the demo restores the account.
+  const cookieStoreEarly = await cookies();
+  if (isTeacherDemoModeEnabled()
+    && cookieStoreEarly.get(DEMO_ACTIVE_COOKIE)?.value === "teacher"
+    && cookieStoreEarly.get(DEMO_TEACHER_COOKIE)?.value === "demo-teacher") {
+    return { id: "demo-teacher", email: "demo-teacher", mode: "demo" };
+  }
+
   const user = await getAuthenticatedUser();
   if (user && user.role === "teacher") {
     return { id: user.id, email: user.email || "teacher", mode: "authenticated" };
@@ -45,9 +52,19 @@ export async function setDemoTeacherSession(): Promise<void> {
     path: "/",
     maxAge: 60 * 60 * 24 * 30,
   });
+  cookieStore.set(DEMO_ACTIVE_COOKIE, "teacher", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 30,
+  });
 }
 
 export async function clearDemoTeacherSession(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(DEMO_TEACHER_COOKIE);
+  if (cookieStore.get(DEMO_ACTIVE_COOKIE)?.value === "teacher") {
+    cookieStore.delete(DEMO_ACTIVE_COOKIE);
+  }
 }
