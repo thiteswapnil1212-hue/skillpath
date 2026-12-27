@@ -5,6 +5,11 @@ import { getStudentSession } from "@/lib/auth/student-session";
 import { getTeacherSession } from "@/lib/auth/teacher-session";
 
 export async function requireWorkspaceRole(role: AppRole): Promise<void> {
+  // An actively entered demo opens its workspace even when a signed-in
+  // account of the other role exists in this browser.
+  if (role === "student" && (await getStudentSession())?.mode === "demo") return;
+  if (role === "teacher" && (await getTeacherSession())?.mode === "demo") return;
+
   // A signed-in account with the other role gets a clear mismatch message
   // on the right login page instead of a silent bounce.
   const user = await getAuthenticatedUser();
