@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 
 const DEMO_STUDENT_COOKIE = "skillpath_demo_student_id";
+/** Set only while the user is actively in the demo; cleared on sign-in/out. */
+export const DEMO_ACTIVE_COOKIE = "skillpath_demo_active";
 const LEARNER_COOKIE = "skillpath_learner_id";
 const studentIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -26,16 +28,24 @@ export function isStudentDemoModeEnabled(): boolean {
 }
 
 export async function getStudentSession(): Promise<StudentSession | null> {
-  // A signed-in account always wins over the demo cookie. Accounts whose
-  // role is teacher are not student sessions; they fall through to the demo
-  // check below and otherwise get a role-mismatch redirect.
+  const cookieStore = await cookies();
+  // An actively entered demo wins over any signed-in account in this
+  // browser, so "Try the demo" always shows the labelled demo workspace
+  // with sample data — never the signed-in account's progress. Exiting
+  // the demo clears the active flag and the account session resumes.
+  if (isStudentDemoModeEnabled() && cookieStore.get(DEMO_ACTIVE_COOKIE)?.value === "1") {
+    const demoId = cookieStore.get(DEMO_STUDENT_COOKIE)?.value;
+    if (demoId && studentIdPattern.test(demoId)) {
+      return { id: demoId, email: "demo-student", mode: "demo" };
+    }
+  }
+
   const user = await getAuthenticatedUser();
   if (user && user.role !== "teacher") {
     return { id: user.id, email: user.email || "learner", mode: "authenticated" };
   }
 
   if (!isStudentDemoModeEnabled()) return null;
-  const cookieStore = await cookies();
   const id = cookieStore.get(DEMO_STUDENT_COOKIE)?.value;
   if (!id || !studentIdPattern.test(id)) return null;
   return { id, email: "demo-student", mode: "demo" };
@@ -58,6 +68,7 @@ export async function setDemoStudentSession(id: string): Promise<void> {
     maxAge: 60 * 60 * 24 * 365,
   };
   cookieStore.set(DEMO_STUDENT_COOKIE, id, options);
+  cookieStore.set(DEMO_ACTIVE_COOKIE, "1", options);
   cookieStore.set(LEARNER_COOKIE, id, options);
   cookieStore.set("skillpath_identity", id, { ...options, httpOnly: false });
 }
@@ -65,6 +76,7 @@ export async function setDemoStudentSession(id: string): Promise<void> {
 export async function clearDemoStudentSession(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(DEMO_STUDENT_COOKIE);
+  cookieStore.delete(DEMO_ACTIVE_COOKIE);
   cookieStore.delete(LEARNER_COOKIE);
   cookieStore.delete("skillpath_identity");
 }
