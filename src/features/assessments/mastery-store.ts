@@ -72,6 +72,8 @@ export async function setLearnerIdCookie(learnerId: string): Promise<void> {
   // Client-readable identity id (not a credential) so browser-local
   // progress scopes to this account; see resolveLocalLearnerId.
   cookieStore.set("skillpath_identity", learnerId, { ...learnerCookieOptions(), httpOnly: false });
+  // Signing in ends any active demo in this browser.
+  cookieStore.delete("skillpath_demo_active");
 }
 
 /** Drops the learner cookie so the next anonymous visit starts a fresh id. */
