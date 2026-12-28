@@ -25,7 +25,12 @@ export default async function StudentPage() {
         <StudentSessionActions email={session.email} demoMode={session.mode === "demo"} />
       </PageIntro>
       <div className="space-y-5">
-        <ClassAnnouncements />
+        {session.mode === "demo" && (
+          <p role="status" className="border border-brand/30 bg-brand/[.06] px-5 py-4 text-sm leading-6 text-ink">
+            <strong>Demo workspace.</strong> This is sample progress, separate from any signed-in account. Use Exit demo above to return to your account.
+          </p>
+        )}
+        <ClassAnnouncements scope={session.mode === "demo" ? "demo" : null} />
         <DailyAndMistakes />
         <p className="border border-[var(--line)] bg-[var(--panel)] px-5 py-4 text-xs leading-5 text-muted">
           A weekly report for parents: <Link href="/parent-report" className="font-bold text-brand hover:text-brand-dark">Open parent report</Link> — send it on WhatsApp or print it.
