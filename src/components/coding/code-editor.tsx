@@ -17,7 +17,7 @@ import { VoiceVivaButton } from "@/components/coding/voice-viva-button";
 import { clearCodeDraft, countLocalVivaAttempt, DEFAULT_EDITOR_SETTINGS, resolveLocalLearnerId, hasLocalVivaAttempt, markMissionCompleted, practiceSecondsBetween, readArenaLanguage, readPracticeSeconds, recordPracticeSeconds, readCodeDraft, readEditorSettings, readLocalMasteryRecord, writeArenaLanguage, writeCodeDraft, writeEditorSettings, writeLocalMasteryRecord, type EditorSettings } from "@/features/assessments/local-mastery-store";
 import { MagneticButton } from "@/components/ui/magnetic-button";
 import { AnimatedNumber } from "@/components/ui/text-animation";
-import { isStoredArenaSession, readStoredArenaSessions, SESSION_HISTORY_STORAGE_KEY, SESSION_STORAGE_KEY } from "@/features/integrity/session-storage";
+import { arenaSessionHistoryStorageKey, arenaSessionStorageKey, isStoredArenaSession, readStoredArenaSessions } from "@/features/integrity/session-storage";
 import { getStatus as getPyodideStatus, preloadPython, runPython, tracePython } from "@/lib/pyodide/pyodide-client";
 import type { TraceResult } from "@/features/code-execution/trace";
 import { TracePanel } from "@/components/coding/trace-panel";
@@ -211,12 +211,13 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   }
 
   useEffect(() => {
+    if (!learnerId) return;
     queueMicrotask(() => {
       try {
-        const stored = localStorage.getItem(SESSION_STORAGE_KEY);
+        const stored = localStorage.getItem(arenaSessionStorageKey(learnerId));
         if (stored) {
           const parsed: unknown = JSON.parse(stored);
-          if (!isStoredArenaSession(parsed)) throw new Error("Saved arena session has an invalid format.");
+          if (!isStoredArenaSession(parsed) || parsed.learnerId !== learnerId) throw new Error("Saved arena session has an invalid format.");
           setSessionId(parsed.sessionId);
           setTimeline(parsed.events);
         } else {
@@ -229,16 +230,16 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         setTimelineLoaded(true);
       }
     });
-  }, []);
+  }, [learnerId]);
 
   useEffect(() => {
-    if (!timelineLoaded || !sessionId) return;
+    if (!timelineLoaded || !sessionId || !learnerId) return;
     queueMicrotask(() => {
       try {
-        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ sessionId, ...(learnerId ? { learnerId } : {}), events: timeline }));
-        const currentSession = { sessionId, events: timeline };
-        const history = readStoredArenaSessions().filter((session) => session.sessionId !== sessionId);
-        localStorage.setItem(SESSION_HISTORY_STORAGE_KEY, JSON.stringify([currentSession, ...history].slice(0, 25)));
+        localStorage.setItem(arenaSessionStorageKey(learnerId), JSON.stringify({ sessionId, learnerId, events: timeline }));
+        const currentSession = { sessionId, learnerId, events: timeline };
+        const history = readStoredArenaSessions(learnerId).filter((session) => session.sessionId !== sessionId);
+        localStorage.setItem(arenaSessionHistoryStorageKey(learnerId), JSON.stringify([currentSession, ...history].slice(0, 25)));
         setTimelineError("");
       } catch {
         setTimelineError("Could not save your session timeline.");
