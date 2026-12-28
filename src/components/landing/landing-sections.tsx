@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Check, GitBranch, Layers3, Sparkles } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/text-animation";
@@ -24,7 +23,6 @@ export function LandingStats() {
 }
 
 export function TryDemoButton() {
-  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   async function startDemo() {
@@ -40,8 +38,9 @@ export function TryDemoButton() {
         setError("Could not start the demo. Please try again.");
         return;
       }
-      router.push("/student");
-      router.refresh();
+      // Hard navigation so a cached signed-in workspace never renders
+      // in place of the labelled demo workspace.
+      window.location.assign("/student");
     } catch {
       setError("Could not start the demo. Please try again.");
     } finally {
