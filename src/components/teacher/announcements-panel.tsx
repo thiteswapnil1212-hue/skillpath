@@ -14,7 +14,7 @@ import type { ApiResponse } from "@/types/api";
 import { WhatsAppShareButton } from "@/components/teacher/whatsapp-share";
 import { announcementShareText } from "@/features/growth/helpers";
 
-export function AnnouncementsPanel() {
+export function AnnouncementsPanel({ scope }: { scope: string }) {
   const [announcements, setAnnouncements] = useState<ClassAnnouncement[]>([]);
   const [classes, setClasses] = useState<Array<{ id: string; name: string }>>([]);
   const [classId, setClassId] = useState("");
@@ -23,14 +23,14 @@ export function AnnouncementsPanel() {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    setAnnouncements(readAnnouncements());
+    setAnnouncements(readAnnouncements(scope));
     let active = true;
     fetch("/api/teacher/classes", { cache: "no-store" })
       .then((response) => response.json() as Promise<ApiResponse<{ classes: Array<{ id: string; name: string }> }>>)
       .then((payload) => { if (active && payload.ok) setClasses(payload.data.classes); })
       .catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [scope]);
 
   function post(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,7 +45,7 @@ export function AnnouncementsPanel() {
       createdAt: new Date().toISOString(),
     });
     setAnnouncements(next);
-    writeAnnouncements(next);
+    writeAnnouncements(scope, next);
     setTitle("");
     setBody("");
     setMessage("Announcement posted.");
@@ -54,7 +54,7 @@ export function AnnouncementsPanel() {
   function remove(id: string) {
     const next = withoutAnnouncement(announcements, id);
     setAnnouncements(next);
-    writeAnnouncements(next);
+    writeAnnouncements(scope, next);
   }
 
   return (
