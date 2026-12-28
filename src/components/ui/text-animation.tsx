@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 
 export type HeadingTag = "h1" | "h2" | "h3" | "p" | "span";
@@ -55,7 +55,6 @@ export function SplitReveal({
 
 export function AnimatedNumber({
   value,
-  duration = 800,
   prefix = "",
   suffix = "",
   decimals = 0,
@@ -70,28 +69,10 @@ export function AnimatedNumber({
   className?: string;
   format?: (value: number) => string;
 }) {
-  const reduceMotion = useReducedMotion();
-  const [current, setCurrent] = useState(reduceMotion ? value : Math.round(value * 0.8));
-
-  useEffect(() => {
-    if (reduceMotion) {
-      return;
-    }
-
-    let frame = 0;
-    const startedAt = performance.now();
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - startedAt) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setCurrent(value * (0.8 + 0.2 * eased));
-      if (progress < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [duration, reduceMotion, value]);
-
-  const displayedValue = reduceMotion ? value : current;
-  const rendered = format ? format(displayedValue) : displayedValue.toFixed(decimals);
+  // Render the true value immediately. A count-up animation passes
+  // through wrong numbers (30 missions briefly reading 28), which reads
+  // as a false claim in screenshots and first paint.
+  const rendered = format ? format(value) : value.toFixed(decimals);
   return <span className={className}>{prefix}{rendered}{suffix}</span>;
 }
 
