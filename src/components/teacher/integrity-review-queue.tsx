@@ -7,7 +7,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { SessionReplay } from "@/components/coding/session-replay";
 import { deriveIntegritySignals } from "@/features/integrity/signals";
 import { createSampleReviewSessions, type ReviewSession } from "@/features/integrity/review-samples";
-import { isStoredArenaSession, readStoredArenaSessions, SESSION_STORAGE_KEY, type StoredArenaSession } from "@/features/integrity/session-storage";
+import { readAllStoredArenaSessions, type StoredArenaSession } from "@/features/integrity/session-storage";
 import type { IntegritySignal } from "@/types/domain";
 
 interface ReviewRow {
@@ -30,13 +30,7 @@ function formatTimestamp(timestamp: string): string {
 }
 
 function readLocalSessions(): ReviewSession[] {
-  const stored: StoredArenaSession[] = [...readStoredArenaSessions()];
-  try {
-    const current: unknown = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) ?? "null");
-    if (isStoredArenaSession(current) && !stored.some((session) => session.sessionId === current.sessionId)) stored.unshift(current);
-  } catch {
-    // A malformed local session is ignored; the teacher queue remains usable.
-  }
+  const stored: StoredArenaSession[] = readAllStoredArenaSessions();
   return stored.map((session) => ({ sessionId: session.sessionId, learnerName: session.learnerId ? `Learner ${session.learnerId.slice(0, 8)}` : "Learner on this device", events: session.events, isSample: false }));
 }
 
