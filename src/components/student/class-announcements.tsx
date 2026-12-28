@@ -5,12 +5,14 @@ import { Megaphone } from "lucide-react";
 import { SectionCard } from "@/components/ui/section-card";
 import { readAnnouncements, type ClassAnnouncement } from "@/features/classes/announcements";
 
-export function ClassAnnouncements() {
+export function ClassAnnouncements({ scope }: { scope: string | null }) {
   const [announcements, setAnnouncements] = useState<ClassAnnouncement[] | null>(null);
 
   useEffect(() => {
-    setAnnouncements(readAnnouncements());
-  }, []);
+    // No scope (signed-in student): browser-local announcements belong to
+    // the demo or to a teacher on this device, never to this account.
+    setAnnouncements(scope ? readAnnouncements(scope) : []);
+  }, [scope]);
 
   if (announcements === null) return null;
 
