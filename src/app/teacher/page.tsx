@@ -42,7 +42,7 @@ export default async function TeacherPage() {
       </SectionCard>
 
       <SectionCard>
-        <details>
+        <details id="teacher-how-to">
           <summary className="cursor-pointer text-lg font-bold text-ink">How to use this workspace</summary>
         <ol className="mt-3 grid gap-3 text-sm leading-6 text-muted sm:grid-cols-2 xl:grid-cols-4">
           <li><strong className="text-ink">1. Create a class</strong> below and share its invite code — students join with that code.</li>
@@ -58,7 +58,7 @@ export default async function TeacherPage() {
       <QuizBuilder />
       <AssignmentStudio />
       <ClassManager />
-      <AnnouncementsPanel />
+      <AnnouncementsPanel scope={session.mode === "demo" ? "demo" : session.id} />
       <IntegrityReviewQueue />
       <section id="student-progress" className="scroll-mt-6 space-y-3">
         <div>
