@@ -1,8 +1,10 @@
-// Class announcements. Stored locally in this browser for now: there is
-// no shared database row for them yet
-// to write, so the UI labels these as saved on this device only. When the
-// database is configured, this module is the one place to swap the local
-// store for an API call; the shapes below already match that future row.
+// Class announcements. Stored locally in this browser, scoped by owner:
+// the shared "demo" scope is visible only inside the demo workspaces, and
+// a signed-in teacher's scope is their own account id. Browser-local
+// announcements are never shown to signed-in students — there is no
+// shared database row yet, so WhatsApp share is the delivery path and
+// the UI labels these as saved on this device only. The legacy unscoped
+// key is deliberately ignored so old posts cannot leak to new accounts.
 
 export interface ClassAnnouncement {
   id: string;
@@ -13,7 +15,9 @@ export interface ClassAnnouncement {
   createdAt: string;
 }
 
-const STORAGE_KEY = "skillpath:class-announcements";
+export function announcementsStorageKey(scope: string): string {
+  return `skillpath:class-announcements:${scope}`;
+}
 export const MAX_ANNOUNCEMENTS = 50;
 
 export function withAnnouncement(
@@ -39,9 +43,9 @@ function isAnnouncement(value: unknown): value is ClassAnnouncement {
     && typeof item.createdAt === "string";
 }
 
-export function readAnnouncements(): ClassAnnouncement[] {
+export function readAnnouncements(scope: string): ClassAnnouncement[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(announcementsStorageKey(scope));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -51,9 +55,9 @@ export function readAnnouncements(): ClassAnnouncement[] {
   }
 }
 
-export function writeAnnouncements(announcements: readonly ClassAnnouncement[]): void {
+export function writeAnnouncements(scope: string, announcements: readonly ClassAnnouncement[]): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(announcements.slice(0, MAX_ANNOUNCEMENTS)));
+    window.localStorage.setItem(announcementsStorageKey(scope), JSON.stringify(announcements.slice(0, MAX_ANNOUNCEMENTS)));
   } catch {
     // Storage full or blocked: the in-memory list still shows this session.
   }
