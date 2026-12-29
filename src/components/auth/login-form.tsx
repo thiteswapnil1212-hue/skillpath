@@ -37,17 +37,17 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
   const otherRole = role === "student" ? "teacher" : "student";
   const RoleIcon = role === "student" ? GraduationCap : Presentation;
 
-  async function signInWithDemoFallback(): Promise<boolean> {
-    // No Neon configured: keep the old behaviour — any email/password
-    // opens the demo workspace. Real accounts need Neon (see /api/auth/*).
+  async function enterDemo(): Promise<void> {
+    // Explicit demo entry: a labelled demo identity, separate from any
+    // signed-in account. It never writes to the real database; exiting
+    // the demo restores the account session in this browser.
     const response = await fetch(role === "student" ? "/api/student/demo-login" : "/api/teacher/demo-login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email: `demo-${role}@skillpath.local`, password: "demo" }),
     });
     const payload = await response.json() as ApiResponse<{ demoMode: true }>;
     if (!response.ok || !payload.ok) throw new Error(payload.ok ? `${role} demo access could not be created.` : payload.error.message);
-    return true;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -95,7 +95,7 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
       const payload = await response.json() as ApiResponse<AuthResponse>;
       if (!response.ok) {
         if (!payload.ok && payload.error.code === "AUTH_NOT_CONFIGURED") {
-          await signInWithDemoFallback();
+          await enterDemo();
           setPassword("");
           window.location.assign(workspacePaths[role]);
           return;
@@ -170,7 +170,7 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
             <p className="mt-3 text-sm leading-6 text-white/55">
               {authMode === "signup"
                 ? "Choose your role and create your account — your progress follows the account across browsers."
-                : "Use your account email and password — or any email and password to explore the demo workspace."}
+                : "Use your account email and password."}
             </p>
 
             <div className="mt-5 flex gap-2" role="group" aria-label="Sign in or create account">
@@ -253,6 +253,17 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
                 {!pending && <ArrowRight size={16} aria-hidden="true" className="transition-transform group-hover:translate-x-1" />}
               </button>
             </form>
+
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => { setError(""); setInfo(""); setPending(true); enterDemo().then(() => window.location.assign(workspacePaths[role])).catch((demoError) => { setError(demoError instanceof Error ? demoError.message : "The demo could not be opened."); setPending(false); }); }}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-brand/40 bg-brand/[.06] px-4 py-3 text-sm font-bold text-brand transition hover:bg-brand/[.12] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Sparkles size={16} aria-hidden="true" />
+              Try {role} demo
+            </button>
+            <p className="mt-2 text-center text-xs text-white/45">Demo mode with sample data. No account needed.</p>
 
             <p className="mt-5 border-t border-white/[.08] pt-4 text-xs text-white/45">
               {role === "teacher" ? "Need student access?" : "Are you a teacher?"}{" "}
