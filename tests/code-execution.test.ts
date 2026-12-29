@@ -82,6 +82,8 @@ describe("code execution API handler", () => {
     const response = await handleCodeExecutionRequest(postJson(JSON.stringify({ ...validRequest, language: "ruby" })));
     expect(response.status).toBe(422);
     expect((await response.json()).error.code).toBe("UNSUPPORTED_LANGUAGE");
+    const ts = await handleCodeExecutionRequest(postJson(JSON.stringify({ ...validRequest, language: "typescript" })));
+    expect(ts.status).toBe(422);
   });
 
   it("rejects over-sized bodies and source code", async () => {
