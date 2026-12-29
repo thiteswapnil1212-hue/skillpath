@@ -27,10 +27,10 @@ The server validates the complete answer set and scores it against the private q
 `POST /api/code/run`
 
 ```json
-{ "language": "typescript", "sourceCode": "console.log(1)", "stdin": "" }
+{ "language": "javascript", "sourceCode": "console.log(1)", "stdin": "" }
 ```
 
-`problemId` is not required by the current app. Supported language identifiers are `typescript`, `javascript`, and `python`. Requests must use `application/json` and are limited to 32 KiB total, 20,000 source characters, and 5,000 standard-input characters.
+`problemId` is not required by the current app. Supported language identifiers are `javascript` and `python` (TypeScript is dormant until a remote provider is enabled). Requests must use `application/json` and are limited to 32 KiB total, 20,000 source characters, and 5,000 standard-input characters.
 
 With the checked-in configuration, a valid request currently receives this response; it is an unavailable state, not a simulated run:
 
@@ -63,7 +63,7 @@ Successful synchronous execution returns `ApiResponse<CodeExecutionResult>` with
 | 400 | `INVALID_JSON`, `INVALID_EXECUTION_REQUEST`, `SOURCE_REQUIRED`, `INVALID_STDIN` | Malformed JSON or required fields are invalid. |
 | 413 | `REQUEST_TOO_LARGE`, `SOURCE_TOO_LARGE`, `STDIN_TOO_LARGE` | Request/source/input exceeds its bound. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Request is not `application/json`. |
-| 422 | `UNSUPPORTED_LANGUAGE` | Language is not TypeScript, JavaScript, or Python. |
+| 422 | `UNSUPPORTED_LANGUAGE` | Language is not JavaScript or Python. |
 | 502 | `EXECUTION_PROVIDER_ERROR` | Provider response was malformed/oversized or the provider returned an unexpected failure; internal details are not returned. |
 | 503 | `EXECUTION_PROVIDER_NOT_CONFIGURED`, `EXECUTION_PROVIDER_UNAVAILABLE`, `EXECUTION_PROVIDER_MISCONFIGURED`, `EXECUTION_PROVIDER_QUOTA_EXHAUSTED` | No adapter is available, the provider is unavailable, credentials were rejected, or the provider account exhausted its credits. |
 | 504 | `EXECUTION_PROVIDER_TIMEOUT` | Provider did not respond within the 12-second server deadline. |
