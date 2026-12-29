@@ -252,7 +252,8 @@ export const MISSION_COMPLETED_EVENT = "skillpath:mission-completed";
  */
 export type ArenaLanguage = "typescript" | "javascript" | "python";
 
-const ARENA_LANGUAGES: readonly ArenaLanguage[] = ["typescript", "javascript", "python"];
+// TypeScript dormant: stored "typescript" preference no longer resolves.
+const ARENA_LANGUAGES: readonly ArenaLanguage[] = ["javascript", "python"];
 
 export function isArenaLanguage(value: unknown): value is ArenaLanguage {
   return typeof value === "string" && (ARENA_LANGUAGES as readonly string[]).includes(value);
