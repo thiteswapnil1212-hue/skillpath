@@ -28,7 +28,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
   },
   {
     title: "Try your first mission",
-    body: "Write code in Python, JavaScript, or TypeScript, run it in your browser, and submit against hidden tests. Hints reveal one level at a time, and the demo needs no account.",
+    body: "Write code in Python or JavaScript, run it in your browser, and submit against hidden tests. Hints reveal one level at a time, and the demo needs no account.",
     href: "/arena",
     action: "Open the arena",
   },
