@@ -108,6 +108,7 @@ describe("arena preferences", () => {
   it("rejects unknown stored languages", () => {
     expect(isArenaLanguage("python")).toBe(true);
     expect(isArenaLanguage("rust")).toBe(false);
+    expect(isArenaLanguage("typescript")).toBe(false);
     expect(isArenaLanguage(null)).toBe(false);
   });
 
