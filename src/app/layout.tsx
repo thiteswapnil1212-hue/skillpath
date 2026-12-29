@@ -6,7 +6,7 @@ import Link from "next/link";
 import "./globals.css";
 
 const SITE_URL = "https://skillpath-rose.vercel.app";
-const SITE_DESCRIPTION = "SkillPath is an adaptive coding practice path: 30 missions across 6 concepts in Python, JavaScript, and TypeScript, with hidden tests, explain-your-solution viva questions, and a notes-grounded study mentor. Try the demo without an account.";
+const SITE_DESCRIPTION = "SkillPath is an adaptive coding practice path: 30 missions across 6 concepts in Python and JavaScript, with hidden tests, explain-your-solution viva questions, and a notes-grounded study mentor. Try the demo without an account.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
