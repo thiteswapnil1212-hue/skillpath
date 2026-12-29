@@ -64,10 +64,6 @@ export function SessionReplay({ events, onStartNewAttempt, initialTimestamp }: S
       {onStartNewAttempt && <button type="button" onClick={onStartNewAttempt} className="rounded-full border border-[var(--line)] px-3 py-2 text-xs font-bold text-ink hover:bg-[var(--panel-raised)]">New attempt</button>}
     </div>
 
-    <div className="mt-4 rounded-xl bg-[var(--panel-raised)] p-3 text-xs leading-5 text-muted">
-      <strong className="text-ink">Trainer note:</strong> Signals are evidence, not verdicts.
-    </div>
-
     {signals.length > 0 && <div aria-label="Integrity signals" className="mt-4 space-y-2">
       {signals.map((signal) => <button
         key={`${signal.kind}-${signal.occurredAt}`}
