@@ -64,7 +64,6 @@ export function IntegrityReviewQueue() {
       </div>
       <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-muted"><input type="checkbox" checked={showSamples} onChange={(event) => setShowSamples(event.target.checked)} className="accent-[#e8bd64]" /> Show sample sessions</label>
     </div>
-    <div className="mx-5 mt-5 rounded-xl border border-white/10 bg-white/[.025] px-4 py-3 text-xs leading-5 text-muted sm:mx-7"><strong className="text-ink">Trainer note:</strong> Signals are evidence, not verdicts.</div>
 
     {rows.length === 0 ? <p className="px-5 py-8 text-sm text-muted sm:px-7">No sessions flagged for review yet.</p> : <div className="divide-y divide-white/10 px-5 py-2 sm:px-7">
       {rows.map((row) => {
