@@ -19,4 +19,15 @@ describe("teacher generation loading state", () => {
     expect(source.indexOf("Generate questions\"}</button>")).toBeLessThan(source.indexOf("Generated question drafts"));
     expect(source.indexOf("Generated question drafts")).toBeLessThan(source.indexOf("<h3 className=\"text-sm font-bold text-ink\">Add assignment details"));
   });
+  it("offers an explicit teacher demo entry with honest copy", () => {
+    const login = readFileSync("src/components/auth/login-form.tsx", "utf8");
+    expect(login).toContain("Try {role} demo");
+    expect(login).toContain("/api/teacher/demo-login");
+    expect(login).not.toContain("any email and password to explore the demo");
+    const teacher = readFileSync("src/app/teacher/page.tsx", "utf8");
+    expect(teacher).toContain("Demo mode.");
+    expect(teacher).toContain("Sample class and sample data");
+    expect(teacher).toContain('<details id="teacher-how-to">');
+    expect(teacher).not.toContain('<details id="teacher-how-to" open');
+  });
 });
