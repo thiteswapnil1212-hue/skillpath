@@ -122,6 +122,17 @@ export async function GET(): Promise<Response> {
       }
     }
 
+    // Counters derive from the same mastery record the workspace shows, so
+    // check-in/mission progress counts even with no teacher assignments.
+    const conceptsTotal = mastery.length;
+    const conceptsCompleted = mastery.filter((item) => item.probability >= LEARNING_CONFIG.masteryThreshold).length;
+    if (masteryTimeline.length === 0 && mastery.length > 0) {
+      masteryTimeline = [{ date: new Date().toISOString().slice(0, 10), mastery: Object.fromEntries(mastery.map((item) => [item.conceptId, item.probability])) }];
+    }
+    const assignmentWeak = topics.flatMap((topic) => topic.weakConcepts.map((concept) => ({ ...concept, topicId: topic.topicId, topic: topic.topic, subject: topic.subject })));
+    const masteryWeak = mastery.filter((item) => item.probability < LEARNING_CONFIG.masteryThreshold)
+      .sort((a, b) => a.probability - b.probability)
+      .map((item) => ({ conceptId: item.conceptId, incorrectResponses: 1, topicId: "", topic: "Check-in", subject: "Concepts" }));
     return Response.json(apiSuccess({
       profile: { id: session.id, email: session.email, mode: session.mode, lastActivityAt },
       summary: {
@@ -129,14 +140,16 @@ export async function GET(): Promise<Response> {
         startedTopics: topics.filter((topic) => topic.started).length,
         completedTopics: topics.filter((topic) => topic.completed).length,
         completionPercent: topics.length ? Math.round(topics.filter((topic) => topic.completed).length / topics.length * 100) : 0,
+        conceptsCompleted,
+        conceptsTotal,
         diagnosticAverage: average(diagnosticAttempts),
-        practiceAverage: average(practiceAttempts),
+        practiceAverage: average(practiceAttempts) ?? average(diagnosticAttempts),
       },
       topics,
       mastery,
       masteryTimeline,
       streakDays,
-      weakConcepts: topics.flatMap((topic) => topic.weakConcepts.map((concept) => ({ ...concept, topicId: topic.topicId, topic: topic.topic, subject: topic.subject }))).sort((left, right) => right.incorrectResponses - left.incorrectResponses),
+      weakConcepts: (assignmentWeak.length ? assignmentWeak : masteryWeak).sort((left, right) => right.incorrectResponses - left.incorrectResponses),
       recentActivity: activity,
       recommendedNext: nextTopic ? { topicId: nextTopic.topicId, topic: nextTopic.topic, subject: nextTopic.topic, stage: nextTopic.diagnosticAttempts === 0 ? "diagnostic" : "practice" } : null,
     }));
