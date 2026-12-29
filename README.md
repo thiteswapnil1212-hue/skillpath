@@ -6,13 +6,13 @@ SkillPath is an adaptive coding-learning workspace for students and teachers. It
 
 **Live demo:** https://skillpath-rose.vercel.app/ (demo mode, no account needed) · Team deployment: https://devkraft-black.vercel.app/
 
-The public demo runs without any configuration: a clearly labelled demo learner with sample progress, 30 coding missions across 6 concepts in 3 languages, and local browser execution. Real accounts, classes, and persistent analytics need the Neon environment variables below — until they are set, those surfaces stay in demo mode and say so.
+The public demo runs without any configuration: a clearly labelled demo learner with sample progress, 30 coding missions across 6 concepts in 2 languages, and local browser execution. Real accounts, classes, and persistent analytics need the Neon environment variables below — until they are set, those surfaces stay in demo mode and say so.
 
 ## Screenshots
 
 ![SkillPath landing page](docs/screenshots/landing.png)
 
-Landing page — dark hero 'Learn with direction.' with a 3D concept constellation; stats are counted from the real mission data (6 concepts, 30 missions, 3 languages).
+Landing page — dark hero 'Learn with direction.' with a 3D concept constellation; stats are counted from the real mission data (6 concepts, 30 missions, 2 languages).
 
 ## What it does
 
@@ -270,7 +270,7 @@ flowchart TB
 - Student dashboard with saved concept estimates and a deterministic next-mission recommendation when progress exists.
 - Teacher assignment workspace with saved drafts, review, publishing, and honest empty analytics states.
 - Server-served assessment questions and server-validated scoring with per-concept BKT mastery saved for an anonymous browser learner.
-- Monaco code editor (font/theme/tab settings, incl. high contrast) with TypeScript, JavaScript, and Python starters for all 30 missions. Python and JavaScript run locally in the browser with 5 hidden tests each; TypeScript needs the gated, signed-in remote execution provider. Submissions update mastery estimates.
+- Monaco code editor (font/theme/tab settings, incl. high contrast) with JavaScript and Python starters for all 30 missions, running locally in the browser with 5 hidden tests each. TypeScript starters and the gated remote execution provider remain dormant in code until a provider is enabled. Submissions update mastery estimates.
 - Arena attempts keep an event timeline in browser local storage and show a replay scrubber with integrity signals explicitly flagged for human review.
 - Submitting a solution reveals an explanation viva generated from the submitted identifiers — even when the hidden tests fail or the execution provider is disabled; heuristic answers update mastery without sending source to an external API.
 - Grounded mentor: keyword retrieval over 6 concept notes with deterministic heuristics; a generated explanation appears only when a model is configured server-side and its answer stays inside the retrieved notes, otherwise the mentor abstains honestly.
