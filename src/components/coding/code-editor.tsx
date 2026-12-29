@@ -492,7 +492,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
           recordCompletionIfPassed(hiddenTests.passed, hiddenTests.total);
           const passedThreshold = hiddenTests.passed / hiddenTests.total >= 0.6;
           const firstError = hiddenTests.cases.find((testCase) => testCase.error)?.error;
-          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${firstError ? ` Your code raised ${firstError} on a hidden test.` : ""}${passedThreshold ? " Mastery was updated locally." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
+          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${firstError ? ` Your code raised ${firstError} on a hidden test.` : ""}${passedThreshold ? " Nice work." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
           if (passedThreshold) {
             const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
             setVivaQuestions(viva.questions);
@@ -554,7 +554,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
           setSubmission({ ...hiddenTests, mastery });
           recordCompletionIfPassed(hiddenTests.passed, hiddenTests.total);
           const firstError = hiddenTests.cases.find((testCase) => testCase.error)?.error;
-          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${firstError ? ` Your code raised ${firstError} on a hidden test.` : ""}${passedThreshold ? " Mastery was updated locally." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
+          setMessage(`${hiddenTests.passed} of ${hiddenTests.total} hidden tests passed.${firstError ? ` Your code raised ${firstError} on a hidden test.` : ""}${passedThreshold ? " Nice work." : " Pass at least 3 hidden tests to unlock the explanation questions."}`);
           if (passedThreshold) {
             const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
             setVivaQuestions(viva.questions);
@@ -616,7 +616,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         setSubmission(candidate.data);
         recordCompletionIfPassed(candidate.data.passed, candidate.data.total);
         const remoteFirstError = candidate.data.cases.find((testCase) => testCase.error)?.error;
-        setMessage(`${candidate.data.passed} of ${candidate.data.total} hidden tests passed.${remoteFirstError ? ` Your code raised ${remoteFirstError} on a hidden test.` : ""} Mastery was updated.`);
+        setMessage(`${candidate.data.passed} of ${candidate.data.total} hidden tests passed.${remoteFirstError ? ` Your code raised ${remoteFirstError} on a hidden test.` : ""} Nice work.`);
         if (action === "submit" && candidate.data.passed / candidate.data.total >= 0.6) {
           const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
           setVivaQuestions(viva.questions);
