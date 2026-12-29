@@ -190,12 +190,12 @@ export function prepareVivaForSubmit(sourceCode: string): { questions: VivaQuest
       questions,
       message: questions[0].id === "base-case"
         ? "Your solution calls itself instead of looping, so these questions focus on the base case and the recursive step."
-        : "We could not identify the loop in your code, so these questions focus on what your function returns and collects.",
+        : "These questions focus on what your function returns and collects.",
     };
   }
   return {
     questions,
-    message: "Could not identify the loop, return path, and collection in your code to generate explanation questions.",
+    message: "Answer these questions about how your solution works.",
   };
 }
 
