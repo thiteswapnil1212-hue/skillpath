@@ -133,7 +133,7 @@ describe("solution-based viva", () => {
     const viva = prepareVivaForSubmit(noLoop);
 
     expect(viva.questions.map((question) => question.id)).toEqual(["return-path", "accumulator-role"]);
-    expect(viva.message).toContain("could not identify the loop");
+    expect(viva.message).toContain("how your solution works");
     expect(viva.questions.length).toBeGreaterThan(0);
   });
 
