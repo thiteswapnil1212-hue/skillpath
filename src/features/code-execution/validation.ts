@@ -1,6 +1,8 @@
 import type { CodeExecutionRequest } from "@/types/domain";
 
-const LANGUAGES = ["typescript", "javascript", "python"] as const;
+// TypeScript execution is dormant (remote provider off): not offered or accepted
+// until a working provider is enabled. Starters/providers remain for re-enable.
+const LANGUAGES = ["javascript", "python"] as const;
 export const SUPPORTED_CODE_LANGUAGES = LANGUAGES;
 export const MAX_SOURCE_LENGTH = 20_000;
 export const MAX_STDIN_LENGTH = 5_000;
@@ -19,7 +21,7 @@ export function validateCodeExecutionRequest(input: unknown): ValidationResult {
     return { ok: false, code: "INVALID_EXECUTION_REQUEST", message: "A language is required.", status: 400 };
   }
   if (!LANGUAGES.includes(data.language as (typeof LANGUAGES)[number])) {
-    return { ok: false, code: "UNSUPPORTED_LANGUAGE", message: "Supported languages are TypeScript, JavaScript, and Python.", status: 422 };
+    return { ok: false, code: "UNSUPPORTED_LANGUAGE", message: "Supported languages are JavaScript and Python.", status: 422 };
   }
   if (typeof data.sourceCode !== "string" || data.sourceCode.trim().length === 0) {
     return { ok: false, code: "SOURCE_REQUIRED", message: "Source code cannot be empty.", status: 400 };
