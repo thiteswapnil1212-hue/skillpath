@@ -53,7 +53,7 @@ export function AssignmentStudio() {
   }
   const [direction, setDirection] = useState("");
   const [personalizationDifficulty, setPersonalizationDifficulty] = useState<QuestionDifficulty>("intermediate");
-  const [generationPreference, setGenerationPreference] = useState<"auto" | "ollama" | "gemini">("auto");
+  const generationPreference = "auto";
   const contentRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -222,12 +222,11 @@ export function AssignmentStudio() {
       setLocalDrafted(false);
       setVisualExplanation(payload.data.visualExplanation);
       setContent((current) => current || `Questions generated from ${payload.data.sourceFile}.`);
-      const providerName = payload.data.generationProvider === "ollama" ? "local Ollama" : "Gemini";
       setGenerationFailed(false);
       const questionCount = payload.data.questions.length;
       const questionCountLabel = questionCount < payload.data.requestedCount ? `${questionCount} of ${payload.data.requestedCount} requested` : `${questionCount}`;
       const evidenceSectionCount = payload.data.retrieval.chunks.length;
-      showMessage(`Created ${questionCountLabel} drafts from ${payload.data.sourceFile} using ${providerName} and ${evidenceSectionCount} sections of your notes. Review and approve the questions before publishing.`);
+      showMessage(`Created ${questionCountLabel} drafts from ${payload.data.sourceFile} from ${evidenceSectionCount} sections of your notes. Review and approve the questions before publishing.`);
     } catch (error) {
       setGenerationFailed(true);
       showMessage(error instanceof Error ? error.message : "Questions could not be created from this material.", true);
@@ -526,13 +525,6 @@ export function AssignmentStudio() {
                 <option value="practice">Follow-up practice · 7 questions</option>
               </select>
             </label>
-            <label className="text-xs font-semibold text-white/75">AI provider
-              <select value={generationPreference} onChange={(event) => setGenerationPreference(event.target.value as "auto" | "ollama" | "gemini")} className="mt-2 w-full border border-[var(--line)] bg-[#0b0d0f] px-3 py-3 text-sm text-ink outline-none focus:border-brand">
-                <option value="auto">Automatic</option>
-                <option value="ollama">Local Ollama</option>
-                <option value="gemini">Gemini</option>
-              </select>
-            </label>
             <label className="text-xs font-semibold text-white/75">Question level
               <select value={personalizationDifficulty} onChange={(event) => setPersonalizationDifficulty(event.target.value as QuestionDifficulty)} className="mt-2 w-full border border-[var(--line)] bg-[#0b0d0f] px-3 py-3 text-sm text-ink outline-none focus:border-brand">
                 {difficultyOptions.map((difficulty) => <option key={difficulty} value={difficulty}>{difficulty}</option>)}
@@ -564,10 +556,10 @@ export function AssignmentStudio() {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-ink">Creating your question drafts</p>
               <p className="mt-1 text-xs leading-5 text-muted">
-                {generationPreference === "ollama" ? "Local Ollama is reading your notes and writing questions." : generationPreference === "gemini" ? "Gemini is reading your notes and writing questions." : "The selected AI provider is reading your notes and writing questions."}
+                Reading your notes and writing questions.
                 {" "}This can take longer for large files.
               </p>
-              <p className="mt-2 text-[11px] text-brand">{generationSeconds < 5 ? "Preparing document…" : generationPreference === "auto" && generationSeconds >= 20 && generationSeconds < 30 ? "Gemini is taking a while — automatic mode will try local Ollama if it does not finish." : generationPreference === "auto" && generationSeconds >= 30 ? "Generating with the selected provider or its automatic fallback…" : generationPreference === "gemini" && generationSeconds >= 20 ? "Gemini is still generating…" : generationPreference === "ollama" && generationSeconds >= 35 ? "Local Ollama is still generating…" : generationSeconds < 20 ? "Sending notes to the selected AI…" : "Writing and checking questions…"}</p>
+              <p className="mt-2 text-[11px] text-brand">{generationSeconds < 20 ? "Reading your notes…" : "Writing and checking questions…"}</p>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="generation-progress h-full w-1/3 rounded-full bg-brand" /></div>
             </div>
             <span className="shrink-0 text-xs tabular-nums text-muted">{Math.floor(generationSeconds / 60)}:{String(generationSeconds % 60).padStart(2, "0")}</span>
