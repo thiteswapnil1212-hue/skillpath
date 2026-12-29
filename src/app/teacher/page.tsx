@@ -6,7 +6,6 @@ import { SectionCard } from "@/components/ui/section-card";
 import { AssignmentStudio } from "@/components/teacher/assignment-studio";
 import { ClassManager } from "@/components/teacher/class-manager";
 import { TeacherAnalytics } from "@/components/teacher/teacher-analytics";
-import { ExecutionUsagePanel } from "@/components/teacher/execution-usage-panel";
 import { StudentSessionActions } from "@/components/student/student-session-actions";
 import { IntegrityReviewQueue } from "@/components/teacher/integrity-review-queue";
 import { ClassInsights } from "@/components/teacher/class-insights";
@@ -72,7 +71,6 @@ export default async function TeacherPage() {
         </div>
         <TeacherAnalytics />
       </section>
-      <ExecutionUsagePanel />
     </div>
   </PageLayout>;
 }
