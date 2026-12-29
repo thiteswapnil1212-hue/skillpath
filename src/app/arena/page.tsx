@@ -59,6 +59,6 @@ export default async function ArenaPage({ searchParams }: { searchParams?: Promi
       </aside>
       <section aria-label="Code editor and results"><CodeEditor key={mission.id} learnerId={session?.id} missionId={mission.id} /><AttemptHistory missionId={mission.id} learnerId={session?.id} /></section>
     </div>
-    <p className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-xs leading-5 text-muted"><strong className="text-ink">Python and JavaScript</strong> run in your browser, including hidden checks. <strong className="text-ink">TypeScript</strong> runs on the server for signed-in accounts.</p>
+    <p className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-xs leading-5 text-muted"><strong className="text-ink">Python and JavaScript</strong> run in your browser, including hidden checks.</p>
   </PageLayout>;
 }
