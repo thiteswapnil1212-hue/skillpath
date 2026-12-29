@@ -29,7 +29,7 @@ type AttemptResult = {
 };
 
 type StudentProgress = {
-  summary: { availableTopics: number; startedTopics: number; completedTopics: number; completionPercent: number; diagnosticAverage: number | null; practiceAverage: number | null };
+  summary: { availableTopics: number; startedTopics: number; completedTopics: number; completionPercent: number; conceptsCompleted?: number; conceptsTotal?: number; diagnosticAverage: number | null; practiceAverage: number | null };
   topics: Array<{ topicId: string; subject: string; topic: string; title: string; diagnosticAssignmentId: string | null; practiceAssignmentIds: string[]; diagnosticAttempts: number; practiceAttempts: number; latestScore: { score: number; total: number; stage: string } | null; started: boolean; completed: boolean; weakConcepts: Array<{ conceptId: string; incorrectResponses: number }>; lastActivityAt: string | null }>;
   weakConcepts: Array<{ conceptId: string; incorrectResponses: number; topic: string; subject: string }>;
   recentActivity: Array<{ id: string; type: string; assignmentId: string; learningStage?: string; score?: number; total?: number; occurredAt: string }>;
@@ -309,7 +309,7 @@ export function LearningPortal() {
     {progress && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {[
         { label: "Assignments", value: progress.summary.availableTopics },
-        { label: "Concepts completed", value: `${progress.summary.completedTopics}/${progress.summary.availableTopics} · ${progress.summary.completionPercent}%` },
+        { label: "Concepts completed", value: (() => { const total = progress.summary.conceptsTotal ?? progress.summary.availableTopics; const done = progress.summary.conceptsCompleted ?? progress.summary.completedTopics; return `${done}/${total} · ${total ? Math.round(done / total * 100) : 0}%`; })() },
         { label: "Practice average", value: progress.summary.practiceAverage === null ? "Not measured" : `${progress.summary.practiceAverage}%` },
         { label: "Day streak", value: `${localStreakDays(progress.streakDays)} day${localStreakDays(progress.streakDays) === 1 ? "" : "s"}` },
       ].map((item) => <SectionCard key={item.label} className="p-4 sm:p-5"><p className="text-xs font-semibold text-muted">{item.label}</p><p className="mt-3 text-2xl font-extrabold text-ink">{item.value}</p><p className="mt-1 text-[11px] text-muted">Calculated from saved activity</p></SectionCard>)}
