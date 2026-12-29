@@ -27,7 +27,7 @@ export default function OpenGraphImage() {
           Learn with direction.
         </div>
         <div style={{ display: "flex", marginTop: 32, fontSize: 34, lineHeight: 1.4, color: "#c9c2b4" }}>
-          30 coding missions · 6 concepts · Python, JavaScript, TypeScript
+          30 coding missions · 6 concepts · Python, JavaScript
         </div>
         <div style={{ display: "flex", marginTop: 20, fontSize: 30, lineHeight: 1.4, color: "#c9c2b4" }}>
           Hidden tests, explain-your-solution viva, notes-grounded mentor. Try the demo.
