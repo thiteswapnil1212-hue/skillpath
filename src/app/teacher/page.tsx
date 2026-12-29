@@ -27,6 +27,11 @@ export default async function TeacherPage() {
       <StudentSessionActions role="teacher" email={session.email} demoMode={session.mode === "demo"} />
     </PageIntro>
     <div className="space-y-6">
+      {session.mode === "demo" && (
+        <p role="status" className="border border-[#6b5527] bg-[#29200f] px-4 py-3 text-sm leading-6 text-[#e8bd64]">
+          <strong>Demo mode.</strong> Sample class and sample data, separate from any signed-in account. Use Exit demo above to return.
+        </p>
+      )}
       <SectionCard className="relative isolate overflow-hidden border-brand/20 bg-[radial-gradient(circle_at_86%_20%,rgba(232,185,106,.16),transparent_32%),linear-gradient(135deg,rgba(31,36,41,.96),rgba(12,15,18,.98))] p-6 sm:p-8">
         <div className="pointer-events-none absolute -right-20 -top-24 -z-10 size-64 rounded-full bg-brand/10 blur-3xl" />
         <div className="flex flex-col justify-between gap-7 lg:flex-row lg:items-end">
