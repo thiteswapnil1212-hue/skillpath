@@ -137,7 +137,9 @@ export function ClassInsights() {
           </label>
         </div>
         {showSample && <p role="status" className="mt-3 border border-[#6b5527] bg-[#29200f] px-3 py-2 text-xs text-[#e8bd64]">Sample class — for exploring the tools.</p>}
-        {analytics.classes.length === 0 ? (
+        {analytics.classes.length === 0 && showSample ? (
+          <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">Sample class overview below — create a real class to replace it with your students.</p>
+        ) : analytics.classes.length === 0 ? (
           <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No classes yet. Create a class below, share its invite code, and this overview fills in as students join and submit.</p>
         ) : (
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
