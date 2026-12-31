@@ -10,7 +10,11 @@ export interface ScoredResponse {
 }
 
 function normalize(value: string): string {
-  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  // Unicode-aware: stripping everything outside a-z0-9 turned Devanagari
+  // (and other non-Latin) answers into "" and auto-passed them against
+  // an equally stripped key ("" === "").
+  return value.normalize("NFKC").trim().toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
 export function scoreQuestions(questions: readonly GeneratedQuestion[], answers: Readonly<Record<string, string>>): ScoredResponse[] {
@@ -19,7 +23,7 @@ export function scoreQuestions(questions: readonly GeneratedQuestion[], answers:
     return {
       questionId: question.id,
       response,
-      correct: normalize(response) === normalize(question.correctAnswer),
+      correct: normalize(response).length > 0 && normalize(response) === normalize(question.correctAnswer),
       topic: question.topic,
       difficulty: question.difficulty,
       conceptId: question.conceptId,
