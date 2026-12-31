@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { joinClassByInviteCode } from "@/features/classes/classes";
+import { ClassJoinError, joinClassByInviteCode } from "@/features/classes/classes";
 import { getStudentSession } from "@/lib/auth/student-session";
 import { apiFailure, apiSuccess } from "@/types/api";
 import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 
-const joinSchema = z.object({ inviteCode: z.string().trim().min(1).max(16) }).strict();
+const joinSchema = z.object({ inviteCode: z.string().trim().min(1).max(20) }).strict();
 
 export async function POST(request: Request): Promise<Response> {
   // Invite codes are short; slow down guessing. A student typing the code
@@ -27,11 +27,15 @@ export async function POST(request: Request): Promise<Response> {
   }
   try {
     const joined = await joinClassByInviteCode(parsed.data.inviteCode);
-    if (joined === null) {
-      return Response.json(apiFailure("CLASS_NOT_FOUND", "No class uses that invite code. Check it and try again."), { status: 404 });
-    }
     return Response.json(apiSuccess({ class: joined }), { status: 201 });
   } catch (error) {
-    return Response.json(apiFailure("JOIN_FAILED", error instanceof Error ? error.message : "The class could not be joined."), { status: 500 });
+    if (error instanceof ClassJoinError) {
+      const status = error.code === "CLASS_NOT_FOUND" ? 404
+        : error.code === "INVALID_INVITE_CODE" ? 400
+        : error.code === "AUTHENTICATION_REQUIRED" ? 401
+        : 503;
+      return Response.json(apiFailure(error.code, error.message), { status });
+    }
+    return Response.json(apiFailure("JOIN_FAILED", "The class could not be joined. Try again."), { status: 500 });
   }
 }
