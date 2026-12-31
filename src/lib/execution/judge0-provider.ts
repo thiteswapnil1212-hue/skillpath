@@ -41,16 +41,34 @@ async function readResponse(response: Response, signal: AbortSignal): Promise<un
     await response.body?.cancel().catch(() => undefined);
     throw providerError("provider-error");
   }
-
-  let text: string;
+  // Stream with a hard cap: buffering the whole body first (response.text)
+  // lets a hostile/broken provider OOM the route before the size check.
+  const reader = response.body?.getReader();
+  if (!reader) throw providerError("provider-error");
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
   try {
-    text = await response.text();
-  } catch {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_JUDGE0_RESPONSE_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw providerError("provider-error");
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (error instanceof CodeExecutionProviderError) throw error;
     throw providerError(signal.aborted ? "timeout" : "unavailable");
+  } finally {
+    reader.releaseLock();
   }
-  if (text.length > MAX_JUDGE0_RESPONSE_BYTES) throw providerError("provider-error");
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   try {
-    return JSON.parse(text) as unknown;
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown;
   } catch {
     throw providerError("provider-error");
   }
