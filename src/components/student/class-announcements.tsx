@@ -4,14 +4,41 @@ import { useEffect, useState } from "react";
 import { Megaphone } from "lucide-react";
 import { SectionCard } from "@/components/ui/section-card";
 import { readAnnouncements, type ClassAnnouncement } from "@/features/classes/announcements";
+import type { ApiResponse } from "@/types/api";
 
+/**
+ * scope "demo": browser-local demo announcements, labelled device-only.
+ * scope null: signed-in student — announcements come from the server,
+ * scoped to classes the student belongs to. A load failure is shown as
+ * an error, never as a fake "no announcements" empty state.
+ */
 export function ClassAnnouncements({ scope }: { scope: string | null }) {
   const [announcements, setAnnouncements] = useState<ClassAnnouncement[] | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    // No scope (signed-in student): browser-local announcements belong to
-    // the demo or to a teacher on this device, never to this account.
-    setAnnouncements(scope ? readAnnouncements(scope) : []);
+    if (scope === "demo") {
+      setAnnouncements(readAnnouncements(scope));
+      return;
+    }
+    let active = true;
+    fetch("/api/student/announcements", { cache: "no-store" })
+      .then((response) => response.json() as Promise<ApiResponse<{ announcements: ClassAnnouncement[] }>>)
+      .then((payload) => {
+        if (!active) return;
+        if (payload.ok) {
+          setAnnouncements(payload.data.announcements);
+        } else {
+          setError(payload.error.message);
+          setAnnouncements([]);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setError("Announcements could not be loaded.");
+        setAnnouncements([]);
+      });
+    return () => { active = false; };
   }, [scope]);
 
   if (announcements === null) return null;
@@ -19,7 +46,12 @@ export function ClassAnnouncements({ scope }: { scope: string | null }) {
   return (
     <SectionCard>
       <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><Megaphone size={17} className="text-brand" />Class announcements</h2>
-      {announcements.length === 0 ? (
+      {scope === "demo" && (
+        <p className="mt-2 text-xs leading-5 text-muted">Demo mode: these are saved on this device only.</p>
+      )}
+      {error ? (
+        <p role="alert" className="mt-3 text-sm text-[#ffb3aa]">{error}</p>
+      ) : announcements.length === 0 ? (
         <p className="mt-3 text-sm text-muted">No announcements from your teacher yet. New posts will appear here.</p>
       ) : (
         <ul className="mt-3 divide-y divide-[var(--line)]">
