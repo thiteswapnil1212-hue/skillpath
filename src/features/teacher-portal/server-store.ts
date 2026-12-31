@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { dbQuery, isNeonConfigured } from "@/lib/neon/server";
+import { dbQuery, isNeonConfigured, toIsoTimestamp } from "@/lib/neon/server";
+import { cookies } from "next/headers";
 import { getStudentSession } from "@/lib/auth/student-session";
+import { isDemoTeacherId } from "@/lib/auth/teacher-session";
+import { verifyIdentityCookie } from "@/lib/auth/signed-cookie";
 import { assertLocalPersistenceAllowed } from "@/lib/persistence";
 import { visualExplanationSchema, type GeneratedQuestion, type TeacherDocument, type TeacherQuizSet } from "./contracts";
-import { getQuizSetClassIdsMap, setQuizSetClasses } from "@/features/classes/classes";
+import { assertTeacherOwnsClasses, getQuizSetClassIdsMap, setQuizSetClasses } from "@/features/classes/classes";
 import { listDemoStudentProfiles } from "@/features/student-portal/demo-profile-store";
 import { listDemoStudentEvents, type StudentLearningEvent } from "@/features/student-portal/events";
 
@@ -61,6 +64,9 @@ async function readDemoState(): Promise<DemoState> {
 }
 
 async function writeDemoState(state: DemoState): Promise<void> {
+  state.attempts = state.attempts.slice(0, 2_000);
+  state.documents = state.documents.slice(0, 200);
+  state.assignments = state.assignments.slice(0, 500);
   memoryStore.__skillpathDemoState = state;
   try {
     await mkdir(path.dirname(statePath), { recursive: true });
@@ -88,8 +94,49 @@ async function writeDemoState(state: DemoState): Promise<void> {
 
 const DEMO_TEACHER_ID = "demo-teacher";
 
+export class OwnershipError extends Error {
+  readonly code = "OWNERSHIP_CONFLICT";
+  constructor(message = "That record belongs to another teacher.") {
+    super(message);
+    this.name = "OwnershipError";
+  }
+}
+
+function isDemoOwner(ownerId?: string): boolean {
+  return ownerId === DEMO_TEACHER_ID || (ownerId !== undefined && isDemoTeacherId(ownerId));
+}
+
 function useDatabase(ownerId?: string): boolean {
-  return isNeonConfigured() && ownerId !== DEMO_TEACHER_ID;
+  return isNeonConfigured() && !isDemoOwner(ownerId);
+}
+
+/** Student-facing copy: answer keys and explanations never leave here. */
+function stripAnswerKeys(assignment: TeacherQuizSet): TeacherQuizSet {
+  return {
+    ...assignment,
+    questions: assignment.questions.map((question) => ({
+      ...question,
+      correctAnswer: "",
+      explanation: "",
+    })),
+  };
+}
+
+/** Demo assignments visible in this browser: seeded sample + own demo. */
+async function visibleDemoAssignments(): Promise<TeacherQuizSet[]> {
+  const cookieStore = await cookies();
+  const ownDemoTeacherId = verifyIdentityCookie(
+    "demo-teacher",
+    cookieStore.get("skillpath_demo_teacher_id")?.value,
+  );
+  const state = await readDemoState();
+  const now = new Date().toISOString();
+  return state.assignments.filter((assignment) =>
+    assignment.status === "published"
+    && (!assignment.classIds || assignment.classIds.length === 0)
+    && (assignment.ownerId === DEMO_TEACHER_ID || assignment.ownerId === ownDemoTeacherId)
+    && (!assignment.availableFrom || assignment.availableFrom <= now)
+    && (!assignment.dueAt || assignment.dueAt >= now));
 }
 
 /** "$1, $2, ..." placeholders for an IN list starting at `start`. */
@@ -100,20 +147,34 @@ function placeholders(count: number, start = 1): string {
 export async function saveDocument(document: TeacherDocument): Promise<void> {
   if (!useDatabase(document.ownerId)) {
     const state = await readDemoState();
+    const existing = state.documents.find((item) => item.id === document.id);
+    if (existing && existing.ownerId !== document.ownerId) throw new OwnershipError();
     state.documents = [document, ...state.documents.filter((item) => item.id !== document.id)];
     await writeDemoState(state);
     return;
   }
-  await dbQuery(
+  const savedDocument = await dbQuery<{ id: unknown }>(
     `insert into public.teacher_documents (id, owner_id, name, mime_type, status, failure_reason, created_at)
      values ($1, $2, $3, $4, $5, $6, $7)
      on conflict (id) do update
        set name = excluded.name, mime_type = excluded.mime_type,
            status = excluded.status, failure_reason = excluded.failure_reason
-     where public.teacher_documents.owner_id = excluded.owner_id`,
+     where public.teacher_documents.owner_id = excluded.owner_id
+     returning id`,
     [document.id, document.ownerId, document.name, document.mimeType, document.status, document.failureReason ?? null, document.createdAt],
   );
-  if (document.chunks.length === 0) return;
+  // No row back means the id belongs to another teacher: stop before
+  // any chunk can be written into (or deleted from) their document.
+  if (!savedDocument?.[0]) throw new OwnershipError();
+  if (document.chunks.length === 0) {
+    // A re-save with no chunks (failed/empty extraction) must not leave
+    // the previous chunks retrievable.
+    await dbQuery(
+      "delete from public.teacher_document_chunks where document_id = $1 and owner_id = $2",
+      [document.id, document.ownerId],
+    );
+    return;
+  }
   const values = document.chunks
     .map((_, index) => {
       const base = index * 8;
@@ -124,15 +185,28 @@ export async function saveDocument(document: TeacherDocument): Promise<void> {
   for (const chunk of document.chunks) {
     params.push(chunk.chunkId, document.id, document.ownerId, chunk.content, chunk.page, chunk.topic, JSON.stringify(chunk.concepts), document.createdAt);
   }
-  await dbQuery(
+  const savedChunks = await dbQuery<{ id: unknown }>(
     `insert into public.teacher_document_chunks
        (id, document_id, owner_id, content, page_number, topic, concepts, created_at)
      values ${values}
      on conflict (id) do update
-       set content = excluded.content, page_number = excluded.page_number,
+       set document_id = excluded.document_id, content = excluded.content,
+           page_number = excluded.page_number,
            topic = excluded.topic, concepts = excluded.concepts
-     where public.teacher_document_chunks.owner_id = excluded.owner_id`,
+     where public.teacher_document_chunks.owner_id = excluded.owner_id
+     returning id`,
     params,
+  );
+  if ((savedChunks ?? []).length !== document.chunks.length) {
+    throw new OwnershipError("Some document chunks belong to another teacher.");
+  }
+  // Removed chunks are deleted, not left behind for retrieval.
+  const chunkIds = document.chunks.map((chunk) => chunk.chunkId);
+  await dbQuery(
+    `delete from public.teacher_document_chunks
+     where document_id = $1 and owner_id = $2
+       and id not in (${placeholders(chunkIds.length, 3)})`,
+    [document.id, document.ownerId, ...chunkIds],
   );
 }
 
@@ -179,11 +253,11 @@ function rowToQuizSet(
     instructions: String(record.instructions ?? ""),
     status: record.status as TeacherQuizSet["status"],
     learningStage: record.learning_stage === "practice" ? "practice" : "diagnostic",
-    createdAt: String(record.created_at),
+    createdAt: toIsoTimestamp(record.created_at) ?? "",
     visualExplanation: parseVisualExplanation(record.visual_explanation),
-    publishedAt: typeof record.published_at === "string" ? record.published_at : undefined,
-    availableFrom: typeof record.available_from === "string" ? record.available_from : undefined,
-    dueAt: typeof record.due_at === "string" ? record.due_at : undefined,
+    publishedAt: toIsoTimestamp(record.published_at),
+    availableFrom: toIsoTimestamp(record.available_from),
+    dueAt: toIsoTimestamp(record.due_at),
     classIds,
     questions,
   };
@@ -192,13 +266,49 @@ function rowToQuizSet(
 const QUIZ_SET_COLUMNS = "id, topic_id, owner_id, title, subject, topic, instructions, status, learning_stage, available_from, due_at, published_at, visual_explanation, created_at";
 
 export async function saveAssignment(assignment: TeacherQuizSet): Promise<"database" | "demo"> {
+  if (useDatabase(assignment.ownerId)) {
+    // Fail closed before any write: targeting a class the teacher does
+    // not own, or reusing another teacher's assignment/question ids,
+    // aborts the save instead of silently widening or hijacking.
+    await assertTeacherOwnsClasses(assignment.classIds ?? [], assignment.ownerId);
+    const existingSet = await dbQuery<Record<string, unknown>>(
+      "select owner_id from public.quiz_sets where id = $1",
+      [assignment.id],
+    );
+    if (existingSet?.[0] && String(existingSet[0].owner_id) !== assignment.ownerId) {
+      throw new Error("Assignment not found.");
+    }
+    if (assignment.questions.length > 0) {
+      const questionIds = assignment.questions.map((question) => question.id);
+      const foreign = await dbQuery<Record<string, unknown>>(
+        `select id from public.quiz_questions
+         where id in (${placeholders(questionIds.length)}) and owner_id <> $${questionIds.length + 1}`,
+        [...questionIds, assignment.ownerId],
+      );
+      if ((foreign ?? []).length > 0) throw new Error("Assignment not found.");
+    }
+  }
   if (!useDatabase(assignment.ownerId)) {
+    if (assignment.classIds && assignment.classIds.length > 0) {
+      // Demo has no real classes; targeted demo quizzes fail closed
+      // instead of silently becoming visible to everyone.
+      throw new Error("Class targeting needs a signed-in teacher account. Demo quizzes cannot be targeted.");
+    }
     const state = await readDemoState();
+    const existing = state.assignments.find((item) => item.id === assignment.id);
+    if (existing && existing.ownerId !== assignment.ownerId) throw new OwnershipError();
     state.assignments = [assignment, ...state.assignments.filter((item) => item.id !== assignment.id)];
     await writeDemoState(state);
     return "demo";
   }
-  await dbQuery(
+  // Targeting was already validated fail-closed above
+  // (assertTeacherOwnsClasses) before any write.
+  const classIds = [...new Set(assignment.classIds ?? [])];
+  // Save as draft first; the intended status is applied only after
+  // questions and class targeting are safely stored, so a targeting
+  // failure can never leave a private quiz published to everyone.
+  const intendedStatus = assignment.status;
+  const savedSet = await dbQuery<{ id: unknown }>(
     `insert into public.quiz_sets
        (id, topic_id, owner_id, title, subject, topic, instructions, status,
         learning_stage, available_from, due_at, published_at, visual_explanation, created_at)
@@ -211,16 +321,20 @@ export async function saveAssignment(assignment: TeacherQuizSet): Promise<"datab
            available_from = excluded.available_from, due_at = excluded.due_at,
            published_at = excluded.published_at,
            visual_explanation = excluded.visual_explanation
-     where public.quiz_sets.owner_id = excluded.owner_id`,
+     where public.quiz_sets.owner_id = excluded.owner_id
+     returning id`,
     [
       assignment.id, assignment.topicId, assignment.ownerId, assignment.title,
-      assignment.subject, assignment.topic, assignment.instructions, assignment.status,
+      assignment.subject, assignment.topic, assignment.instructions, "draft",
       assignment.learningStage, assignment.availableFrom ?? null, assignment.dueAt ?? null,
       assignment.publishedAt ?? null,
       assignment.visualExplanation ? JSON.stringify(assignment.visualExplanation) : null,
       assignment.createdAt,
     ],
   );
+  // No row back means the set id belongs to another teacher: stop
+  // before any question or answer can be injected into their set.
+  if (!savedSet?.[0]) throw new OwnershipError();
   if (assignment.questions.length > 0) {
     const questionValues = assignment.questions
       .map((_, index) => {
@@ -240,7 +354,7 @@ export async function saveAssignment(assignment: TeacherQuizSet): Promise<"datab
         question.generationStatus, question.reviewStatus, new Date().toISOString(),
       );
     }
-    await dbQuery(
+    const savedQuestions = await dbQuery<{ id: unknown }>(
       `insert into public.quiz_questions
          (id, quiz_set_id, owner_id, question_type, prompt, options, explanation,
           subject, topic, concept_id, difficulty, source_document_id,
@@ -248,7 +362,8 @@ export async function saveAssignment(assignment: TeacherQuizSet): Promise<"datab
           review_status, updated_at)
        values ${questionValues}
        on conflict (id) do update
-         set prompt = excluded.prompt, options = excluded.options,
+         set quiz_set_id = excluded.quiz_set_id,
+             prompt = excluded.prompt, options = excluded.options,
              explanation = excluded.explanation, subject = excluded.subject,
              topic = excluded.topic, concept_id = excluded.concept_id,
              difficulty = excluded.difficulty,
@@ -259,9 +374,13 @@ export async function saveAssignment(assignment: TeacherQuizSet): Promise<"datab
              generation_status = excluded.generation_status,
              review_status = excluded.review_status,
              updated_at = excluded.updated_at
-       where public.quiz_questions.owner_id = excluded.owner_id`,
+       where public.quiz_questions.owner_id = excluded.owner_id
+       returning id`,
       questionParams,
     );
+    if ((savedQuestions ?? []).length !== assignment.questions.length) {
+      throw new OwnershipError("Some questions belong to another teacher.");
+    }
     const answerValues = assignment.questions
       .map((_, index) => `(${placeholders(3, index * 3 + 1)})`)
       .join(", ");
@@ -269,27 +388,74 @@ export async function saveAssignment(assignment: TeacherQuizSet): Promise<"datab
     for (const question of assignment.questions) {
       answerParams.push(question.id, assignment.ownerId, question.correctAnswer);
     }
-    await dbQuery(
+    const savedAnswers = await dbQuery<{ question_id: unknown }>(
       `insert into public.quiz_question_answers (question_id, owner_id, correct_answer)
        values ${answerValues}
        on conflict (question_id) do update
          set correct_answer = excluded.correct_answer
-       where public.quiz_question_answers.owner_id = excluded.owner_id`,
+       where public.quiz_question_answers.owner_id = excluded.owner_id
+       returning question_id`,
       answerParams,
     );
+    if ((savedAnswers ?? []).length !== assignment.questions.length) {
+      throw new OwnershipError("Some answer keys belong to another teacher.");
+    }
   }
-  // Class targeting is best effort here: if it fails the assignment itself
-  // is still saved, just untargeted.
-  try {
-    await setQuizSetClasses(assignment.id, assignment.classIds ?? []);
-  } catch (targetingError) {
-    console.error("Assignment class targeting could not be saved.", targetingError);
+  // Targeting first, while the set is still draft: a targeting failure
+  // propagates and the set stays draft (fail-closed), never published
+  // untargeted. Reporting success while the assignment saved untargeted
+  // (visible to everyone) is the dangerous outcome.
+  await setQuizSetClasses(assignment.id, classIds, assignment.ownerId);
+  // Stale cleanup next, still before the intended status is applied, so
+  // a cleanup failure also leaves the set draft rather than published
+  // with removed questions live.
+  // Removed questions (and their answer keys) are deleted so a stale
+  // published question never stays live after the teacher removes it.
+  const keptIds = assignment.questions.map((question) => question.id);
+  if (keptIds.length > 0) {
+    await dbQuery(
+      `delete from public.quiz_question_answers
+       where owner_id = $1 and question_id in (
+         select id from public.quiz_questions
+         where quiz_set_id = $2 and owner_id = $1
+           and id not in (${placeholders(keptIds.length, 3)})
+       )`,
+      [assignment.ownerId, assignment.id, ...keptIds],
+    );
+    await dbQuery(
+      `delete from public.quiz_questions
+       where quiz_set_id = $1 and owner_id = $2
+         and id not in (${placeholders(keptIds.length, 3)})`,
+      [assignment.id, assignment.ownerId, ...keptIds],
+    );
+  } else {
+    await dbQuery(
+      `delete from public.quiz_question_answers
+       where owner_id = $1 and question_id in (
+         select id from public.quiz_questions where quiz_set_id = $2 and owner_id = $1
+       )`,
+      [assignment.ownerId, assignment.id],
+    );
+    await dbQuery(
+      "delete from public.quiz_questions where quiz_set_id = $1 and owner_id = $2",
+      [assignment.id, assignment.ownerId],
+    );
+  }
+  if (intendedStatus !== "draft") {
+    await dbQuery(
+      "update public.quiz_sets set status = $1 where id = $2 and owner_id = $3",
+      [intendedStatus, assignment.id, assignment.ownerId],
+    );
   }
   return "database";
 }
 
 export async function listTeacherAssignments(ownerId: string): Promise<TeacherQuizSet[]> {
-  if (!useDatabase(ownerId)) return (await readDemoState()).assignments.filter((assignment) => assignment.ownerId === ownerId);
+  if (!useDatabase(ownerId)) {
+    return (await readDemoState()).assignments.filter(
+      (assignment) => assignment.ownerId === ownerId || assignment.ownerId === DEMO_TEACHER_ID,
+    );
+  }
   const rows = await dbQuery<Record<string, unknown>>(
     `select ${QUIZ_SET_COLUMNS} from public.quiz_sets
      where owner_id = $1
@@ -321,10 +487,10 @@ export async function listTeacherAssignments(ownerId: string): Promise<TeacherQu
 }
 
 export async function listPublishedAssignments(demoMode = false): Promise<TeacherQuizSet[]> {
-  const now = new Date().toISOString();
   if (!isNeonConfigured()) {
-    const state = await readDemoState();
-    return state.assignments.filter((assignment) => assignment.status === "published" && (!assignment.availableFrom || assignment.availableFrom <= now) && (!assignment.dueAt || assignment.dueAt >= now));
+    // Demo/no-database: seeded sample + this browser's own demo quizzes,
+    // untargeted only, answer keys stripped.
+    return (await visibleDemoAssignments()).map(stripAnswerKeys);
   }
   // Demo students read published untargeted assignments only. A signed-in
   // student also reads assignments targeted at a class they belong to.
@@ -349,7 +515,8 @@ export async function listPublishedAssignments(demoMode = false): Promise<Teache
      order by qs.created_at desc`,
     [learnerId],
   ) ?? [];
-  if (rows.length === 0) return [];
+  const demoAssignments = demoMode ? await visibleDemoAssignments() : [];
+  if (rows.length === 0) return demoAssignments.map(stripAnswerKeys);
   const setIds = rows.map((row) => String(row.id));
   // Student-safe path: published questions only, answer keys never selected.
   const questionRows = await dbQuery<Record<string, unknown>>(
@@ -365,11 +532,12 @@ export async function listPublishedAssignments(demoMode = false): Promise<Teache
     questionsBySet.set(String(row.quiz_set_id), list);
   }
   const classIdsBySet = await getQuizSetClassIdsMap(setIds);
-  return rows.map((row) => rowToQuizSet(
+  const databaseAssignments = rows.map((row) => rowToQuizSet(
     row,
     questionsBySet.get(String(row.id)) ?? [],
     classIdsBySet.get(String(row.id)) ?? [],
   ));
+  return [...demoAssignments, ...databaseAssignments].map(stripAnswerKeys);
 }
 
 export async function getAssignmentForAttempt(assignmentId: string, learnerId: string, demoMode = false): Promise<TeacherQuizSet | null> {
@@ -378,8 +546,14 @@ export async function getAssignmentForAttempt(assignmentId: string, learnerId: s
   // only for demo). Anything not visible there is not attemptable.
   const assignment = (await listPublishedAssignments(demoMode)).find((item) => item.id === assignmentId) ?? null;
   if (!assignment) return null;
-  if (!isNeonConfigured()) return assignment;
   void learnerId;
+  if (isDemoOwner(assignment.ownerId)) {
+    // Demo grading path (server-only): keys come from the demo store and
+    // stay on the server; callers return scores, not keys.
+    const state = await readDemoState();
+    return state.assignments.find((item) => item.id === assignmentId) ?? null;
+  }
+  if (!isNeonConfigured()) return assignment;
   // Grading path (server-only): published questions with their answer keys.
   // The keys stay on the server; callers grade and return scores, not keys.
   const rows = await dbQuery<Record<string, unknown>>(
@@ -396,7 +570,12 @@ export async function saveAttempt(attempt: AttemptRecord, demoMode = false): Pro
   if (demoMode || !isNeonConfigured()) {
     const state = await readDemoState();
     const duplicate = state.attempts.find((item) => item.id === attempt.id);
-    if (duplicate) return { saved: false, attempt: duplicate };
+    if (duplicate) {
+      if (duplicate.learnerId !== attempt.learnerId || duplicate.assignmentId !== attempt.assignmentId) {
+        throw new Error("This submission key was already used for a different attempt.");
+      }
+      return { saved: false, attempt: duplicate };
+    }
     state.attempts.unshift(attempt);
     await writeDemoState(state);
     return { saved: true, attempt };
@@ -457,7 +636,9 @@ export async function listTeacherLearningRecords(ownerId: string): Promise<Array
   const profiles = await listDemoStudentProfiles();
   if (!useDatabase(ownerId)) {
     const state = await readDemoState();
-    const assignments = state.assignments.filter((assignment) => assignment.ownerId === ownerId);
+    const assignments = state.assignments.filter(
+      (assignment) => assignment.ownerId === ownerId || assignment.ownerId === DEMO_TEACHER_ID,
+    );
     const assignmentIds = new Set(assignments.map((assignment) => assignment.id));
     const events = await listDemoStudentEvents();
     return profiles.flatMap((profile) => {
@@ -478,13 +659,15 @@ export async function listTeacherLearningRecords(ownerId: string): Promise<Array
   const attemptRows = await dbQuery<Record<string, unknown>>(
     `select * from public.quiz_attempts
      where quiz_set_id in (${placeholders(quizIds.length)})
-     order by submitted_at desc`,
+     order by submitted_at desc
+     limit 2000`,
     quizIds,
   ) ?? [];
   const eventRows = await dbQuery<Record<string, unknown>>(
     `select * from public.student_learning_events
      where quiz_set_id in (${placeholders(quizIds.length)})
-     order by occurred_at desc`,
+     order by occurred_at desc
+     limit 2000`,
     quizIds,
   ) ?? [];
   const learnerIds = [...new Set([...attemptRows.map((row) => String(row.learner_id)), ...eventRows.map((row) => String(row.learner_id))])];
@@ -509,15 +692,15 @@ export async function listTeacherLearningRecords(ownerId: string): Promise<Array
     responsesByAttempt.set(attemptId, [...(responsesByAttempt.get(attemptId) ?? []), response]);
   }
   const attempts: AttemptRecord[] = attemptRows.map((row) => ({
-    id: String(row.id), assignmentId: String(row.quiz_set_id), learnerId: String(row.learner_id), submittedAt: String(row.submitted_at),
+    id: String(row.id), assignmentId: String(row.quiz_set_id), learnerId: String(row.learner_id), submittedAt: toIsoTimestamp(row.submitted_at) ?? "",
     score: Number(row.score), total: Number(row.total), learningStage: row.learning_stage === "practice" ? "practice" as const : "diagnostic" as const,
     responses: responsesByAttempt.get(String(row.id)) ?? [],
   }));
-  const profileById = new Map(profileRows.map((row) => [String(row.id), { id: String(row.id), email: String(row.email), createdAt: String(row.created_at), lastActivityAt: String(row.last_activity_at) }]));
+  const profileById = new Map(profileRows.map((row) => [String(row.id), { id: String(row.id), email: String(row.email), createdAt: toIsoTimestamp(row.created_at) ?? "", lastActivityAt: toIsoTimestamp(row.last_activity_at) ?? "" }]));
   const events: StudentLearningEvent[] = eventRows.map((row) => ({
     id: String(row.id), learnerId: String(row.learner_id), assignmentId: row.quiz_set_id ? String(row.quiz_set_id) : "", topicId: row.topic_id ? String(row.topic_id) : "",
     type: row.event_type as StudentLearningEvent["type"], conceptId: typeof row.concept_id === "string" ? row.concept_id : undefined,
-    occurredAt: String(row.occurred_at), metadata: row.metadata as StudentLearningEvent["metadata"],
+    occurredAt: toIsoTimestamp(row.occurred_at) ?? "", metadata: row.metadata as StudentLearningEvent["metadata"],
   }));
   const records: Array<{ student: { id: string; email: string; createdAt: string; lastActivityAt: string }; attempts: AttemptRecord[]; events: StudentLearningEvent[] }> = learnerIds.map((learnerId) => {
     const studentAttempts = attempts.filter((attempt) => attempt.learnerId === learnerId);
@@ -551,7 +734,7 @@ function rowToAttempt(row: Record<string, unknown>, responses: Array<Record<stri
     id: String(row.id),
     assignmentId: String(row.quiz_set_id),
     learnerId: String(row.learner_id),
-    submittedAt: String(row.submitted_at),
+    submittedAt: toIsoTimestamp(row.submitted_at) ?? "",
     score: Number(row.score),
     total: Number(row.total),
     learningStage: row.learning_stage === "practice" ? "practice" : "diagnostic",
@@ -571,7 +754,8 @@ export async function listLearnerAttempts(learnerId: string, demoMode = false): 
   const attemptRows = await dbQuery<Record<string, unknown>>(
     `select * from public.quiz_attempts
      where learner_id = $1
-     order by submitted_at desc`,
+     order by submitted_at desc
+     limit 500`,
     [learnerId],
   ) ?? [];
   const attemptIds = attemptRows.map((attempt) => String(attempt.id));
