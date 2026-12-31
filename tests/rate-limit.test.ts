@@ -31,11 +31,28 @@ describe("rate limiter", () => {
     expect(checkRateLimit("scope:c", 1, 60_000, start).allowed).toBe(false);
   });
 
-  it("keys by scope and first forwarded-for hop, falling back to unknown", () => {
+  it("ignores forwarded headers without a trusted proxy", () => {
     const forwarded = new Request("http://localhost/api", {
       headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" },
     });
-    expect(rateLimitKey(forwarded, "mentor-hint")).toBe("mentor-hint:203.0.113.7");
+    expect(rateLimitKey(forwarded, "mentor-hint")).toBe("mentor-hint:unknown");
     expect(rateLimitKey(new Request("http://localhost/api"), "mentor-hint")).toBe("mentor-hint:unknown");
+  });
+
+  it("keys by the last forwarded hop behind a trusted proxy", () => {
+    process.env.TRUST_PROXY_HEADERS = "true";
+    try {
+      const forwarded = new Request("http://localhost/api", {
+        headers: { "x-forwarded-for": "198.51.100.9, 203.0.113.7" },
+      });
+      // Rotating the client-supplied first hop must not change the bucket.
+      const spoofed = new Request("http://localhost/api", {
+        headers: { "x-forwarded-for": "192.0.2.55, 203.0.113.7" },
+      });
+      expect(rateLimitKey(forwarded, "mentor-hint")).toBe("mentor-hint:203.0.113.7");
+      expect(rateLimitKey(spoofed, "mentor-hint")).toBe("mentor-hint:203.0.113.7");
+    } finally {
+      delete process.env.TRUST_PROXY_HEADERS;
+    }
   });
 });
