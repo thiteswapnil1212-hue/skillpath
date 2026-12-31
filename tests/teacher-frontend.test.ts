@@ -8,7 +8,8 @@ describe("teacher generation loading state", () => {
     expect(source).toContain("Approve question");
     expect(source).toContain("Approve all after review");
     expect(source).toContain("Publish approved questions");
-    expect(source).toContain("questionList.some((question) => question.generationStatus !== \"grounded\"");
+    expect(source).toContain("questionList.some((question) => question.reviewStatus !== \"reviewed\"");
+    expect(source).not.toContain('generationStatus: "grounded", reviewStatus: "reviewed"');
     expect(source).toContain("Editing a question removes its approval.");
     expect(source).not.toContain('saveAssignment("published", generatedQuestions');
   });
