@@ -1,11 +1,23 @@
 import { buildMentorHintWithGenerated } from "@/features/ai-mentor";
 import { apiFailure, apiSuccess } from "@/types/api";
-import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimit, rateLimitKeyForIdentity, rateLimitResponse } from "@/lib/rate-limit";
+import { getStudentSession } from "@/lib/auth/student-session";
+import { getTeacherSession } from "@/lib/auth/teacher-session";
 
 export async function POST(request: Request): Promise<Response> {
-  // Generous for normal study use; this only stops runaway clients from
-  // spending model quota in a loop.
-  const limit = checkRateLimit(rateLimitKey(request, "mentor-hint"), 30, 60_000);
+  // Generated hints spend model quota: signed-in accounts only. Demo and
+  // anonymous visitors get a clear sign-in message, not silent spend.
+  const studentSession = await getStudentSession();
+  const teacherSession = studentSession?.mode === "authenticated" ? null : await getTeacherSession();
+  const identityId = studentSession?.mode === "authenticated"
+    ? studentSession.id
+    : teacherSession?.mode === "authenticated"
+      ? teacherSession.id
+      : null;
+  if (!identityId) {
+    return Response.json(apiFailure("AUTH_REQUIRED", "Sign in to use study hints."), { status: 401 });
+  }
+  const limit = checkRateLimit(rateLimitKeyForIdentity(request, "mentor-hint", identityId), 30, 60_000);
   if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds);
 
   let body: unknown;
