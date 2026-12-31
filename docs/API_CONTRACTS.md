@@ -69,7 +69,7 @@ Successful synchronous execution returns `ApiResponse<CodeExecutionResult>` with
 | 504 | `EXECUTION_PROVIDER_TIMEOUT` | Provider did not respond within the 12-second server deadline. |
 | 500 | `MASTERY_PERSISTENCE_FAILED` | Hidden tests completed, but learner mastery could not be loaded or saved. |
 
-The adapter reads `JDOODLE_CLIENT_ID` and `JDOODLE_CLIENT_SECRET` only on the server and forwards the provider signal to fetch. Setting `JDOODLE_EXECUTION_ENABLED=true` is an explicit opt-in to billable execution from unauthenticated public routes; do not enable it on an internet-facing deployment until Neon Auth session authorization and deployment-appropriate distributed rate/quota controls are in place. JDoodle documents HTTP 401 for rejected credentials and HTTP 429 for exhausted daily credits; SkillPath maps these to sanitized 503 errors. See JDoodle's [error and timeout guidance](https://www.jdoodle.com/docs/api/errors) and [credit policy](https://www.jdoodle.com/docs/api/credits).
+The adapter reads `JDOODLE_CLIENT_ID` and `JDOODLE_CLIENT_SECRET` only on the server and forwards the provider signal to fetch. Remote execution is fail-closed: it runs only when the master switch `REMOTE_EXECUTION_ENABLED=true` AND a provider is configured, only for a signed-in student or teacher session (anonymous/demo requests are refused), and only within the per-account daily quota (`REMOTE_EXECUTION_DAILY_QUOTA`). There is no unauthenticated public execution route; do not add one. JDoodle documents HTTP 401 for rejected credentials and HTTP 429 for exhausted daily credits; SkillPath maps these to sanitized 503 errors. See JDoodle's [error and timeout guidance](https://www.jdoodle.com/docs/api/errors) and [credit policy](https://www.jdoodle.com/docs/api/credits).
 
 ## Mentor hint
 
@@ -84,3 +84,37 @@ Returns retrieved local notes, a separate deterministic heuristic suggestion, an
 ## Shared domain types
 
 See `src/types/domain.ts` for assessment attempts/results, concept/prerequisite and mastery models, missions, execution requests/results, mentor and likely-mistake explanations, session events/integrity signals, and viva question/evaluation contracts. Teacher summaries use `src/features/teacher-analytics/summary.ts`.
+
+## Route inventory
+
+Every API route returns the shared envelope above. Mutating routes
+require a same-origin request (cross-origin browser posts are refused
+with `CROSS_ORIGIN_REQUEST`, 403) and are rate-limited per client.
+
+| Route | Methods | Auth | Notes |
+| --- | --- | --- | --- |
+| `/api/assessments/questions` | GET | public | Answer keys omitted. |
+| `/api/assessments/submit` | POST | learner cookie | Bounded answer set (1–50), rate-limited. |
+| `/api/auth/[...path]` | GET/POST | Neon Auth proxy | Non-GET same-origin + rate-limited. |
+| `/api/auth/signin` | POST | credentials | Clears demo sessions on success. |
+| `/api/auth/signup` | POST | credentials | Generic failure message; `needsConfirmation` reflects whether a session was issued. |
+| `/api/auth/signout` | POST | session | Same-origin only. |
+| `/api/code/run` | POST | signed-in student or teacher | Remote execution master switch + daily quota; JS/Python normally run locally in the browser. |
+| `/api/code/submit` | POST | signed-in student or teacher | Hidden tests via the same gated provider; mastery keyed to the session account. |
+| `/api/mentor/hint` | POST | learner | Grounded hint; see Mentor hint above. |
+| `/api/student/assignments` | GET | student/demo | Published, class-visible assignments; answer keys stripped. |
+| `/api/student/assignments/[assignmentId]/attempts` | POST | student/demo | Idempotency key derives a deterministic attempt id; max 5 attempts per assignment; mastery counts the first attempt only. |
+| `/api/student/classes` | GET | signed-in student | Own classes; invite code and owner id are not returned to members. |
+| `/api/student/classes/join` | POST | signed-in student | 12-character invite codes (legacy 8-character codes still accepted); invalid 400 / not found 404 / unavailable 503. |
+| `/api/student/demo-login` | POST | demo flag | Only when `STUDENT_DEMO_MODE=true` in production. |
+| `/api/student/events` | POST | student/demo | Known missions/concepts only; completion events require a recorded attempt. |
+| `/api/student/progress` | GET | student/demo | Progress, streak and timeline; timestamps are ISO strings. |
+| `/api/teacher/analytics` | GET | signed-in teacher | Bounded student/attempt payload; averages are NaN-safe. |
+| `/api/teacher/assignments` | GET/POST | teacher/demo | Publish requires every question teacher-reviewed; class targeting fails closed on foreign class ids. |
+| `/api/teacher/classes` | GET/POST | teacher/demo | Own classes with invite codes (teacher view only). |
+| `/api/teacher/classes/[classId]/members` | GET | signed-in teacher | Own class only; unknown/foreign class is 404, not a database error. |
+| `/api/teacher/demo-login` | POST | demo flag | Only when `TEACHER_DEMO_MODE=true` in production. |
+| `/api/teacher/execution-usage` | GET | signed-in teacher | Remote-execution usage summary. |
+| `/api/teacher/questions` | POST | teacher/demo | Document upload (10 MB max, declared length checked before parsing) + grounded generation; provider key sent as a header, never in the URL. |
+| `/api/teacher/quiz-builder` | GET/POST | teacher/demo | Bank-question preview and quiz save/publish with explicit audience. |
+| `/api/viva/evaluate` | POST | learner | Real arena mission ids only; one counted attempt per learner+mission. |
