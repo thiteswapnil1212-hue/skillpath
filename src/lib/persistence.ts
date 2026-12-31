@@ -9,10 +9,20 @@ export class PersistenceConfigurationError extends Error {
   }
 }
 
-/** Local JSON storage is allowed for the intentional unauthenticated demo fallback, but is not durable on serverless hosts. */
+/**
+ * Local JSON storage is only for the intentional demo fallback; it is not
+ * durable on serverless hosts. In production it is allowed only when the
+ * caller is serving a demo identity AND demo mode was explicitly enabled
+ * (STUDENT_DEMO_MODE / TEACHER_DEMO_MODE = "true"). Production without
+ * Neon and without explicit demo opt-in must fail loudly instead of
+ * silently writing non-durable local files that vanish on redeploy.
+ */
 export function assertLocalPersistenceAllowed(resource: string, demoMode = false): void {
-  const demoFallback = !isNeonConfigured() || process.env.STUDENT_DEMO_MODE === "true" || process.env.TEACHER_DEMO_MODE === "true";
-  if (process.env.NODE_ENV === "production" && !demoMode && !demoFallback) throw new PersistenceConfigurationError(resource);
+  if (process.env.NODE_ENV !== "production") return;
+  const demoExplicitlyEnabled = process.env.STUDENT_DEMO_MODE === "true" || process.env.TEACHER_DEMO_MODE === "true";
+  if (demoMode && demoExplicitlyEnabled) return;
+  if (demoMode && isNeonConfigured()) return;
+  throw new PersistenceConfigurationError(resource);
 }
 
 export function isPersistenceConfigurationError(error: unknown): error is PersistenceConfigurationError {
