@@ -15,6 +15,7 @@ import { WhatsAppShareButton } from "@/components/teacher/whatsapp-share";
 import { announcementShareText } from "@/features/growth/helpers";
 
 export function AnnouncementsPanel({ scope }: { scope: string }) {
+  const demoMode = scope === "demo";
   const [announcements, setAnnouncements] = useState<ClassAnnouncement[]>([]);
   const [classes, setClasses] = useState<Array<{ id: string; name: string }>>([]);
   const [classId, setClassId] = useState("");
@@ -23,38 +24,84 @@ export function AnnouncementsPanel({ scope }: { scope: string }) {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    setAnnouncements(readAnnouncements(scope));
     let active = true;
+    if (demoMode) {
+      setAnnouncements(readAnnouncements(scope));
+    } else {
+      fetch("/api/teacher/announcements", { cache: "no-store" })
+        .then((response) => response.json() as Promise<ApiResponse<{ announcements: ClassAnnouncement[] }>>)
+        .then((payload) => {
+          if (!active) return;
+          if (payload.ok) setAnnouncements(payload.data.announcements);
+          else setMessage(`Announcements could not be loaded: ${payload.error.message}`);
+        })
+        .catch(() => { if (active) setMessage("Announcements could not be loaded."); });
+    }
     fetch("/api/teacher/classes", { cache: "no-store" })
       .then((response) => response.json() as Promise<ApiResponse<{ classes: Array<{ id: string; name: string }> }>>)
       .then((payload) => { if (active && payload.ok) setClasses(payload.data.classes); })
       .catch(() => undefined);
     return () => { active = false; };
-  }, [scope]);
+  }, [scope, demoMode]);
 
-  function post(event: React.FormEvent<HTMLFormElement>) {
+  async function post(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!title.trim() || !body.trim()) return;
     const selected = classes.find((item) => item.id === classId);
-    const next = withAnnouncement(announcements, {
-      id: crypto.randomUUID(),
-      classId: selected?.id ?? null,
-      className: selected?.name ?? null,
-      title: title.trim(),
-      body: body.trim(),
-      createdAt: new Date().toISOString(),
-    });
-    setAnnouncements(next);
-    writeAnnouncements(scope, next);
-    setTitle("");
-    setBody("");
-    setMessage("Announcement posted.");
+    if (demoMode) {
+      const next = withAnnouncement(announcements, {
+        id: crypto.randomUUID(),
+        classId: selected?.id ?? null,
+        className: selected?.name ?? null,
+        title: title.trim(),
+        body: body.trim(),
+        createdAt: new Date().toISOString(),
+      });
+      setAnnouncements(next);
+      writeAnnouncements(scope, next);
+      setTitle("");
+      setBody("");
+      setMessage("Demo only: saved on this device. Students will not see it — sign in as a teacher to post for real, or share on WhatsApp.");
+      return;
+    }
+    try {
+      const response = await fetch("/api/teacher/announcements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ classId: selected?.id ?? null, title: title.trim(), body: body.trim() }),
+      });
+      const payload = await response.json() as ApiResponse<{ announcement: ClassAnnouncement }>;
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.ok ? "Announcement could not be posted." : payload.error.message);
+      }
+      setAnnouncements((current) => withAnnouncement(current, payload.data.announcement));
+      setTitle("");
+      setBody("");
+      setMessage(selected
+        ? `Announcement posted to ${selected.name}. Students in that class will see it in their workspace.`
+        : "Announcement posted to all your classes. Students in your classes will see it in their workspace.");
+    } catch (postError) {
+      setMessage(postError instanceof Error ? postError.message : "Announcement could not be posted.");
+    }
   }
 
-  function remove(id: string) {
-    const next = withoutAnnouncement(announcements, id);
-    setAnnouncements(next);
-    writeAnnouncements(scope, next);
+  async function remove(id: string) {
+    if (demoMode) {
+      const next = withoutAnnouncement(announcements, id);
+      setAnnouncements(next);
+      writeAnnouncements(scope, next);
+      return;
+    }
+    try {
+      const response = await fetch(`/api/teacher/announcements?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const payload = await response.json() as ApiResponse<{ deleted: boolean }>;
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.ok ? "Announcement could not be deleted." : payload.error.message);
+      }
+      setAnnouncements((current) => withoutAnnouncement(current, id));
+    } catch (removeError) {
+      setMessage(removeError instanceof Error ? removeError.message : "Announcement could not be deleted.");
+    }
   }
 
   return (
@@ -63,10 +110,12 @@ export function AnnouncementsPanel({ scope }: { scope: string }) {
         <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><Megaphone size={18} /></span>
         <div>
           <h2 className="text-lg font-bold text-ink">Class announcements</h2>
-          <p className="mt-1 text-xs leading-5 text-muted">Post a note for your class — a deadline reminder, what to revise, where to meet. Share it on WhatsApp to reach your class group.</p>
+          <p className="mt-1 text-xs leading-5 text-muted">{demoMode
+            ? "Demo mode: announcements are saved on this device only and students will not see them. Share on WhatsApp, or sign in as a teacher to post to your classes."
+            : "Post a note for your class — a deadline reminder, what to revise, where to meet. Students in the class see it in their workspace."}</p>
         </div>
       </div>
-      <form onSubmit={post} className="mt-4 space-y-3">
+      <form onSubmit={(event) => void post(event)} className="mt-4 space-y-3">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
           <label className="text-xs text-muted">Title
             <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} placeholder="e.g. Loops quiz due Friday" className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[#0b0d0f] px-3 py-2.5 text-sm text-ink outline-none focus:border-brand" />
@@ -85,7 +134,9 @@ export function AnnouncementsPanel({ scope }: { scope: string }) {
       </form>
       {message && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{message}</p>}
       {announcements.length === 0 ? (
-        <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No announcements yet. Your first post will appear here and in the student workspace.</p>
+        <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">{demoMode
+          ? "No demo announcements on this device yet."
+          : "No announcements yet. Your first post will appear here and in your students' workspace."}</p>
       ) : (
         <ul className="mt-4 divide-y divide-[var(--line)] border-t border-[var(--line)]">
           {announcements.map((item) => (
@@ -97,7 +148,7 @@ export function AnnouncementsPanel({ scope }: { scope: string }) {
               </div>
               <div className="flex shrink-0 flex-col items-end gap-2">
                 <WhatsAppShareButton text={announcementShareText(item.title, item.body)} />
-                <button type="button" aria-label={`Delete announcement ${item.title}`} onClick={() => remove(item.id)} className="rounded-lg border border-[var(--line)] p-2.5 text-white/60 hover:border-[#b35c53] hover:text-[#ffb3aa]"><Trash2 size={13} /></button>
+                <button type="button" aria-label={`Delete announcement ${item.title}`} onClick={() => void remove(item.id)} className="rounded-lg border border-[var(--line)] p-2.5 text-white/60 hover:border-[#b35c53] hover:text-[#ffb3aa]"><Trash2 size={13} /></button>
               </div>
             </li>
           ))}
