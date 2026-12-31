@@ -5,7 +5,7 @@ import Link from "next/link";
 import { PageIntro, PageLayout } from "@/components/layout/page-layout";
 import { SectionCard } from "@/components/ui/section-card";
 import { CONCEPT_TITLES, conceptTitle } from "@/data/learning";
-import { getPracticeQuestions, scoreAssessment } from "@/features/assessments/question-bank";
+import { fetchPublicQuestions, submitAssessmentAnswers } from "@/features/assessments/client-api";
 import { resolveLocalLearnerId, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import type { AssessmentQuestion, AssessmentResult } from "@/types/domain";
 
@@ -23,6 +23,8 @@ export default function PracticePage() {
   const [questions, setQuestions] = useState<AssessmentQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [result, setResult] = useState<AssessmentResult | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const available = useMemo(() => selected.length * 5, [selected]);
 
@@ -30,22 +32,38 @@ export default function PracticePage() {
     setSelected((current) => current.includes(conceptId) ? current.filter((id) => id !== conceptId) : [...current, conceptId]);
   }
 
-  function start() {
-    setQuestions(getPracticeQuestions(selected, count));
-    setAnswers({});
-    setResult(null);
+  async function start() {
+    setBusy(true);
+    setError("");
+    try {
+      setQuestions(await fetchPublicQuestions({ conceptIds: selected, count }));
+      setAnswers({});
+      setResult(null);
+    } catch (startError) {
+      setError(startError instanceof Error ? startError.message : "Questions could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function finish() {
+  async function finish() {
     const answered = questions
       .filter((question) => answers[question.id])
       .map((question) => ({ questionId: question.id, choiceId: answers[question.id] }));
     if (answered.length === 0) return;
-    const learnerId = resolveLocalLearnerId();
-    const current = readLocalMasteryRecord(learnerId);
-    const scored = scoreAssessment(answered, current.mastery);
-    writeLocalMasteryRecord(learnerId, { ...current, mastery: scored.mastery });
-    setResult(scored);
+    setBusy(true);
+    setError("");
+    try {
+      const learnerId = resolveLocalLearnerId();
+      const current = readLocalMasteryRecord(learnerId);
+      const scored = await submitAssessmentAnswers(answered);
+      writeLocalMasteryRecord(learnerId, { ...current, mastery: scored.mastery });
+      setResult(scored);
+    } catch (finishError) {
+      setError(finishError instanceof Error ? finishError.message : "Your answers could not be scored.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -91,12 +109,13 @@ export default function PracticePage() {
         </p>
         <button
           type="button"
-          onClick={start}
+          onClick={() => void start()}
           disabled={selected.length === 0}
           className="mt-4 rounded-lg bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Start practice
+          {busy ? "Loading…" : "Start practice"}
         </button>
+        {error && <p role="alert" className="mt-3 text-sm text-[#ffb3aa]">{error}</p>}
       </SectionCard>
 
       {questions.length > 0 && !result && (
@@ -127,7 +146,7 @@ export default function PracticePage() {
               </fieldset>
             ))}
           </div>
-          <button type="button" onClick={finish} className="mt-5 rounded-lg bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark">
+          <button type="button" onClick={() => void finish()} className="mt-5 rounded-lg bg-brand px-4 py-3 text-sm font-bold text-[#171411] transition hover:bg-brand-dark">
             Check my answers
           </button>
         </SectionCard>
@@ -151,7 +170,7 @@ export default function PracticePage() {
             })}
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
-            <button type="button" onClick={start} className="rounded-lg border border-brand/40 px-4 py-3 text-sm font-bold text-brand transition hover:bg-brand/10">
+            <button type="button" onClick={() => void start()} className="rounded-lg border border-brand/40 px-4 py-3 text-sm font-bold text-brand transition hover:bg-brand/10">
               New practice set
             </button>
             <Link href="/arena" className="rounded-lg border border-[var(--line)] px-4 py-3 text-sm font-bold text-ink transition hover:border-brand/50">
