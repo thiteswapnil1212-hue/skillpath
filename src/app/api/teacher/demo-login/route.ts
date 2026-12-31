@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { clearDemoTeacherSession, isTeacherDemoModeEnabled, setDemoTeacherSession } from "@/lib/auth/teacher-session";
+import { clearDemoTeacherSession, getExistingDemoTeacherId, isTeacherDemoModeEnabled, setDemoTeacherSession } from "@/lib/auth/teacher-session";
+import { CookieSecretNotConfiguredError } from "@/lib/auth/signed-cookie";
 import { apiFailure, apiSuccess } from "@/types/api";
 import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 
@@ -16,7 +17,14 @@ export async function POST(request: Request): Promise<Response> {
   const parsed = credentialsSchema.safeParse(body);
   if (!parsed.success) return Response.json(apiFailure("INVALID_CREDENTIALS", "Enter any non-empty email or name and password."), { status: 400 });
 
-  await setDemoTeacherSession();
+  try {
+    await setDemoTeacherSession(await getExistingDemoTeacherId());
+  } catch (error) {
+    if (error instanceof CookieSecretNotConfiguredError) {
+      return Response.json(apiFailure(error.code, error.message), { status: 503 });
+    }
+    throw error;
+  }
   return Response.json(apiSuccess({ email: parsed.data.email.trim().toLowerCase(), demoMode: true }));
 }
 
