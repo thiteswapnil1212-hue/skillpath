@@ -12,7 +12,7 @@ import { generateOllamaJson } from "@/lib/ai/ollama";
 import { persistenceErrorDetails } from "@/lib/persistence";
 import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
 
-const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
+const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 const MODEL = "gemini-3.8-flash";
 const GENERATION_TEMPERATURE = 0.2;
 const DEFAULT_MAX_OUTPUT_TOKENS = 2048;
@@ -160,9 +160,9 @@ async function geminiJson(
   const timeout = createTimedSignal(requestSignal, timeoutMs);
   let upstream: Response;
   try {
-    upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", responseSchema, temperature: GENERATION_TEMPERATURE, maxOutputTokens } }),
       signal: timeout.signal,
     });
@@ -185,9 +185,10 @@ async function uploadGeminiFile(apiKey: string, file: File, mimeType: string, re
   const startTimeout = createTimedSignal(requestSignal, 30_000);
   let start: Response;
   try {
-    start = await fetch(`https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`, {
+    start = await fetch("https://generativelanguage.googleapis.com/upload/v1beta/files", {
       method: "POST",
       headers: {
+        "x-goog-api-key": apiKey,
         "X-Goog-Upload-Protocol": "resumable",
         "X-Goog-Upload-Command": "start",
         "X-Goog-Upload-Header-Content-Length": String(bytes.length),
@@ -224,7 +225,7 @@ async function uploadGeminiFile(apiKey: string, file: File, mimeType: string, re
       const statusTimeout = createTimedSignal(requestSignal, 10_000);
       let statusResponse: Response;
       try {
-        statusResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/${payload.file?.name}?key=${encodeURIComponent(apiKey)}`, { signal: statusTimeout.signal });
+        statusResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/${payload.file?.name}`, { headers: { "x-goog-api-key": apiKey }, signal: statusTimeout.signal });
       } catch {
         throw providerAbortError(requestSignal, statusTimeout.timeoutSignal, "GEMINI_UPLOAD_FAILED");
       }
@@ -238,12 +239,15 @@ async function uploadGeminiFile(apiKey: string, file: File, mimeType: string, re
 }
 
 async function deleteGeminiFile(apiKey: string, name: string): Promise<void> {
-  await fetch(`https://generativelanguage.googleapis.com/v1beta/${name}?key=${encodeURIComponent(apiKey)}`, { method: "DELETE", signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
+  await fetch(`https://generativelanguage.googleapis.com/v1beta/${name}`, { method: "DELETE", headers: { "x-goog-api-key": apiKey }, signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
 }
 
 async function teacherId(): Promise<string> {
+  // Generation spends model quota and accepts large uploads: signed-in
+  // teachers only. Demo sessions never reach this route's work.
   const session = await getTeacherSession();
   if (!session) throw new Error("UNAUTHENTICATED");
+  if (session.mode !== "authenticated") throw new Error("DEMO_NOT_ALLOWED");
   return session.id;
 }
 
@@ -259,8 +263,15 @@ function makeGroundedQuestions(raw: unknown, chunks: readonly SourceChunk[], sub
     const chunk = byId.get(question.sourceChunkId);
     if (!chunk) return null;
     const evidenceTokens = tokenSet(chunk.content);
-    const answerTokens = [...tokenSet(`${question.prompt} ${question.correctAnswer}`)];
-    const supported = answerTokens.filter((token) => evidenceTokens.has(token)).length >= 2;
+    // Grounding is about the ANSWER being supported by the source, not
+    // the prompt sharing two common words with it. Require most of the
+    // answer's meaningful tokens to appear in the evidence chunk.
+    const stopwords = new Set(["the", "a", "an", "is", "are", "of", "to", "in", "and", "or", "it", "that", "this", "with", "for", "on", "as", "by"]);
+    const answerTokens = [...tokenSet(question.correctAnswer)].filter((token) => token.length > 2 && !stopwords.has(token));
+    const supportedCount = answerTokens.filter((token) => evidenceTokens.has(token)).length;
+    const supported = answerTokens.length > 0
+      && supportedCount >= Math.min(3, answerTokens.length)
+      && supportedCount / answerTokens.length >= 0.6;
     const grounded: GeneratedQuestion = {
       id: randomUUID(), type: "mcq" as const, prompt: question.prompt, options: question.options, correctAnswer: question.correctAnswer,
       explanation: question.explanation, subject, topic, conceptId: null, difficulty,
@@ -305,9 +316,20 @@ export async function POST(request: Request): Promise<Response> {
   let ownerId: string;
   try { ownerId = await teacherId(); } catch (error) {
     const code = error instanceof Error ? error.message : "FORBIDDEN";
-    return respond(apiFailure(code === "UNAUTHENTICATED" ? code : "FORBIDDEN", code === "UNAUTHENTICATED" ? "Sign in as a teacher before uploading course material." : "Only authenticated teachers can generate questions."), code === "UNAUTHENTICATED" ? 401 : 403);
+    return respond(apiFailure(code === "UNAUTHENTICATED" ? code : "FORBIDDEN", code === "UNAUTHENTICATED" ? "Sign in as a teacher before uploading course material." : "Question generation needs a signed-in teacher account. It is not available in demo mode."), code === "UNAUTHENTICATED" ? 401 : 403);
   }
 
+  const declaredLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_DOCUMENT_BYTES + 1024 * 1024) {
+    return respond(apiFailure("DOCUMENT_TOO_LARGE", "Documents must be 50 MB or smaller."), 413);
+  }
+
+  // Reject oversized uploads from the declared length BEFORE multipart
+  // parsing buffers the whole body into memory.
+  const declaredLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_DOCUMENT_BYTES + 1024 * 1024) {
+    return respond(apiFailure("DOCUMENT_TOO_LARGE", "Documents must be 10 MB or smaller."), 413);
+  }
   let form: FormData;
   try {
     form = await request.formData();
@@ -346,7 +368,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (isPptx && !apiKey) return respond(apiFailure("GEMINI_REQUIRED_FOR_FILE_EXTRACTION", "PowerPoint extraction requires GEMINI_API_KEY. Local Ollama can process PDF text and text documents."), 503);
   if (file.size === 0) return respond(apiFailure("EMPTY_DOCUMENT", "The selected document is empty."), 400);
-  if (file.size > MAX_DOCUMENT_BYTES) return respond(apiFailure("DOCUMENT_TOO_LARGE", "Documents must be 50 MB or smaller."), 413);
+  if (file.size > MAX_DOCUMENT_BYTES) return respond(apiFailure("DOCUMENT_TOO_LARGE", "Documents must be 10 MB or smaller."), 413);
 
   const documentId = randomUUID();
   const createdAt = new Date().toISOString();
