@@ -75,10 +75,11 @@ export async function generateGeminiJson(
     let upstream: Response;
     try {
       upstream = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          // Key in a header, never the URL query (URLs land in logs).
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { responseMimeType: "application/json", responseSchema, temperature: GENERATION_TEMPERATURE, maxOutputTokens },
