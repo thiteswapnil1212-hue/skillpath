@@ -41,6 +41,9 @@ export function sanitizePythonError(error:string):string{
   return joined.replace(/line (\d+)/g,(m,n)=>Number(n)>200?"your code":m).replace(/\(your code\)/g,"(in your code)");
 }
 let worker: Worker | null = null;
+// Serialized: concurrent runs on the shared worker raced stdin/stdout
+// and each other's timeout disposal.
+let runQueue: Promise<unknown> = Promise.resolve();
 let status: PyodideStatus = "idle";
 let nextRequestId = 1;
 const pendingRuns = new Map<number, PendingRun>();
@@ -124,6 +127,12 @@ export function preloadPython(): void {
 }
 
 export function runPython(code: string, timeoutMs = 12_000, stdin = ""): Promise<{ output: string } | { error: string }> {
+  const result = runQueue.then(() => runPythonOnce(code, timeoutMs, stdin));
+  runQueue = result.catch(() => undefined);
+  return result;
+}
+
+function runPythonOnce(code: string, timeoutMs = 12_000, stdin = ""): Promise<{ output: string } | { error: string }> {
   return new Promise((resolve) => {
     let activeWorker: Worker;
     try {
