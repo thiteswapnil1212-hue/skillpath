@@ -47,7 +47,7 @@ const BAND_STYLES: Record<string, string> = {
 export function ClassInsights() {
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [assignments, setAssignments] = useState<AssignmentSummary[]>([]);
-  const [memberCounts, setMemberCounts] = useState<Record<string, number | null>>({});
+  const [memberIds, setMemberIds] = useState<Record<string, string[] | null>>({});
   const [showSample, setShowSample] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -68,17 +68,17 @@ export function ClassInsights() {
         setAnalytics(analyticsPayload.data);
         const assignmentsPayload = await assignmentsResponse.json() as ApiResponse<AssignmentSummary[]>;
         if (assignmentsResponse.ok && assignmentsPayload.ok) setAssignments(assignmentsPayload.data);
-        const counts: Record<string, number | null> = {};
+        const ids: Record<string, string[] | null> = {};
         await Promise.all(analyticsPayload.data.classes.map(async (item) => {
           try {
             const response = await fetch(`/api/teacher/classes/${encodeURIComponent(item.id)}/members`, { cache: "no-store" });
-            const payload = await response.json() as ApiResponse<{ members: unknown[] }>;
-            counts[item.id] = response.ok && payload.ok ? payload.data.members.length : null;
+            const payload = await response.json() as ApiResponse<{ members: Array<{ learnerId: string }> }>;
+            ids[item.id] = response.ok && payload.ok ? payload.data.members.map((member) => member.learnerId) : null;
           } catch {
-            counts[item.id] = null;
+            ids[item.id] = null;
           }
         }));
-        if (active) setMemberCounts(counts);
+        if (active) setMemberIds(ids);
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : "Class insights could not be loaded.");
       }
@@ -108,7 +108,7 @@ export function ClassInsights() {
   const learners = showSample ? sampleLearners() : recordedLearners;
   const heatmap = useMemo(() => buildHeatmap(learners, CONCEPT_IDS), [learners]);
   const atRisk = useMemo(() => atRiskLearners(learners), [learners]);
-  const submittedLearners = recordedLearners.filter((learner) => learner.attemptCount > 0).length;
+  const submittedIds = new Set(recordedLearners.filter((learner) => learner.attemptCount > 0).map((learner) => learner.id));
 
   function downloadCsv() {
     const csv = buildClassReportCsv(learners, CONCEPT_IDS, conceptTitle, showSample);
@@ -137,16 +137,19 @@ export function ClassInsights() {
           </label>
         </div>
         {showSample && <p role="status" className="mt-3 border border-[#6b5527] bg-[#29200f] px-3 py-2 text-xs text-[#e8bd64]">Sample class — for exploring the tools.</p>}
-        {analytics.classes.length === 0 && showSample ? (
+        {showSample ? (
+          <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">Sample data is shown below only — your real classes and their numbers are hidden while the sample is on, so the two never mix.</p>
+        ) : analytics.classes.length === 0 ? (
           <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">Sample class overview below — create a real class to replace it with your students.</p>
         ) : analytics.classes.length === 0 ? (
           <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No classes yet. Create a class below, share its invite code, and this overview fills in as students join and submit.</p>
         ) : (
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {analytics.classes.map((item) => {
-              const members = memberCounts[item.id] ?? null;
+              const classMemberIds = memberIds[item.id] ?? null;
+              const members = classMemberIds === null ? null : classMemberIds.length;
               const classAssignments = assignments.filter((assignment) => assignment.status === "published" && (!assignment.classIds?.length || assignment.classIds.includes(item.id))).length;
-              const completion = classCompletionEstimate(submittedLearners, members);
+              const completion = classCompletionEstimate(classMemberIds === null ? 0 : classMemberIds.filter((id) => submittedIds.has(id)).length, members);
               return (
                 <div key={item.id} className="rounded-xl border border-[var(--line)] bg-black/20 p-4">
                   <p className="text-sm font-semibold text-ink">{item.name}</p>
@@ -175,15 +178,15 @@ export function ClassInsights() {
         {learners.length === 0 ? (
           <p className="mt-4 border-t border-[var(--line)] pt-4 text-sm text-muted">No submissions yet — the heatmap fills in after the first class activity.</p>
         ) : (
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6" role="table" aria-label="Concept heatmap">
+          <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6" aria-label="Concept heatmap">
             {heatmap.map((cell) => (
-              <div key={cell.conceptId} role="cell" className={`rounded-xl border p-3 ${BAND_STYLES[cell.band]}`}>
+              <li key={cell.conceptId} className={`rounded-xl border p-3 ${BAND_STYLES[cell.band]}`}>
                 <p className="text-[11px] font-semibold">{conceptTitle(cell.conceptId)}</p>
                 <p className="mt-2 text-xl font-extrabold">{cell.percent === null ? "No data" : `${cell.percent}%`}</p>
                 <p className="mt-1 text-[10px] opacity-80">{cell.total === 0 ? "No responses yet" : `${cell.correct}/${cell.total} correct · ${cell.learnersWithData} learner${cell.learnersWithData === 1 ? "" : "s"}`}</p>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </SectionCard>
 
