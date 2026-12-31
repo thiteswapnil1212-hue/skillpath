@@ -1,4 +1,4 @@
-import { dbQuery, isNeonConfigured } from "@/lib/neon/server";
+import { dbQuery, isNeonConfigured, toIsoTimestamp } from "@/lib/neon/server";
 import { getTeacherSession } from "@/lib/auth/teacher-session";
 import { getStudentSession } from "@/lib/auth/student-session";
 
@@ -40,15 +40,20 @@ function secureRandom(): number {
   return values[0] / 2 ** 32;
 }
 
-/** 8 readable characters (no 0/O/1/I), e.g. "K7Q2-M9XD". */
+/**
+ * 12 readable characters (no 0/O/1/I), e.g. "K7Q2-M9XD-4F8H" — about
+ * 60 bits instead of the old 8-character ~40 bits, so guessing a code
+ * is impractical even without the join rate limit.
+ */
 export function generateInviteCode(random: () => number = secureRandom): string {
-  const pick = () => INVITE_CODE_ALPHABET[Math.floor(random() * INVITE_CODE_ALPHABET.length)];
-  const raw = Array.from({ length: 8 }, pick).join("");
-  return `${raw.slice(0, 4)}-${raw.slice(4)}`;
+  const pick = () => INVITE_CODE_ALPHABET[Math.min(INVITE_CODE_ALPHABET.length - 1, Math.floor(random() * INVITE_CODE_ALPHABET.length))];
+  const raw = Array.from({ length: 12 }, pick).join("");
+  return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}`;
 }
 
 export function isInviteCode(value: string): boolean {
-  return /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(value);
+  // Legacy 8-character codes already shared with students keep working.
+  return /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4})?$/.test(value);
 }
 
 function toClassRow(row: Record<string, unknown>): ClassRow {
@@ -57,7 +62,7 @@ function toClassRow(row: Record<string, unknown>): ClassRow {
     name: String(row.name),
     inviteCode: String(row.invite_code),
     ownerId: String(row.owner_id),
-    createdAt: String(row.created_at),
+    createdAt: toIsoTimestamp(row.created_at) ?? "",
   };
 }
 
@@ -105,45 +110,85 @@ export async function createClass(name: string): Promise<ClassRow | null> {
   throw new Error("Could not create class: invite code collision, try again.");
 }
 
-/** The signed-in student's classes, newest first. Null when Neon is down. */
-export async function listStudentClasses(): Promise<ClassRow[] | null> {
+export interface StudentClassRow {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+/**
+ * The signed-in student's classes, newest first. Null when Neon is down.
+ * Invite code and owner id are deliberately NOT returned to members:
+ * a member must not be able to re-share the join code or learn the
+ * teacher's account id from the class list.
+ */
+export async function listStudentClasses(): Promise<StudentClassRow[] | null> {
   const session = await getStudentSession();
   if (!session || session.mode !== "authenticated") return null;
   if (!isNeonConfigured()) return null;
   const rows = await dbQuery<Record<string, unknown>>(
-    `select c.id, c.name, c.invite_code, c.owner_id, c.created_at
+    `select c.id, c.name, c.created_at
      from public.class_members cm
      join public.classes c on c.id = cm.class_id
      where cm.learner_id = $1
      order by cm.joined_at desc`,
     [session.id],
   );
-  return (rows ?? []).map(toClassRow);
+  return (rows ?? []).map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    createdAt: toIsoTimestamp(row.created_at) ?? "",
+  }));
+}
+
+export class ClassJoinError extends Error {
+  readonly code: "INVALID_INVITE_CODE" | "CLASS_NOT_FOUND" | "CLASSES_UNAVAILABLE" | "AUTHENTICATION_REQUIRED";
+  constructor(code: ClassJoinError["code"], message: string) {
+    super(message);
+    this.name = "ClassJoinError";
+    this.code = code;
+  }
 }
 
 /** Joins the signed-in student to the class with this invite code. */
-export async function joinClassByInviteCode(inviteCode: string): Promise<ClassRow | null> {
+export async function joinClassByInviteCode(inviteCode: string): Promise<StudentClassRow> {
   const session = await getStudentSession();
-  if (!session || session.mode !== "authenticated") return null;
+  if (!session || session.mode !== "authenticated") {
+    throw new ClassJoinError("AUTHENTICATION_REQUIRED", "Sign in to join a class.");
+  }
   const code = inviteCode.trim().toUpperCase();
-  if (!isInviteCode(code)) throw new TypeError("Enter the invite code exactly as shown, e.g. K7Q2-M9XD.");
-  if (!isNeonConfigured()) return null;
+  if (!isInviteCode(code)) {
+    throw new ClassJoinError("INVALID_INVITE_CODE", "Enter the invite code exactly as shown, e.g. K7Q2-M9XD-4F8H.");
+  }
+  if (!isNeonConfigured()) {
+    throw new ClassJoinError("CLASSES_UNAVAILABLE", "Classes are not available right now. Try again later.");
+  }
   const rows = await dbQuery<Record<string, unknown>>(
     `select ${CLASS_COLUMNS} from public.classes where invite_code = $1`,
     [code],
   );
   const classRow = rows?.[0];
-  if (!classRow) return null;
+  if (!classRow) {
+    throw new ClassJoinError("CLASS_NOT_FOUND", "No class uses that invite code. Check it and try again.");
+  }
   await dbQuery(
     `insert into public.class_members (class_id, learner_id)
      values ($1, $2)
      on conflict (class_id, learner_id) do nothing`,
     [String(classRow.id), session.id],
   );
-  return toClassRow(classRow);
+  return {
+    id: String(classRow.id),
+    name: String(classRow.name),
+    createdAt: toIsoTimestamp(classRow.created_at) ?? "",
+  };
 }
 
-/** Members of a class the signed-in teacher owns. Null when Neon is down. */
+/**
+ * Members of a class the signed-in teacher owns. Null only when Neon is
+ * unconfigured; a class the teacher does not own throws CLASS_NOT_FOUND
+ * so routes never misreport it as a database outage.
+ */
 export async function listClassMembers(classId: string): Promise<ClassMemberRow[] | null> {
   const session = await getTeacherSession();
   if (!session || session.mode !== "authenticated") return null;
@@ -152,7 +197,7 @@ export async function listClassMembers(classId: string): Promise<ClassMemberRow[
     "select id from public.classes where id = $1 and owner_id = $2",
     [classId, session.id],
   );
-  if (!owned?.[0]) return null;
+  if (!owned?.[0]) throw new ClassJoinError("CLASS_NOT_FOUND", "That class was not found.");
   const rows = await dbQuery<Record<string, unknown>>(
     `select cm.class_id, cm.learner_id, cm.joined_at, profile.email as learner_email
      from public.class_members cm
@@ -165,36 +210,110 @@ export async function listClassMembers(classId: string): Promise<ClassMemberRow[
     classId: String(row.class_id),
     learnerId: String(row.learner_id),
     learnerEmail: typeof row.learner_email === "string" ? row.learner_email : null,
-    joinedAt: String(row.joined_at),
+    joinedAt: toIsoTimestamp(row.joined_at) ?? "",
   }));
 }
 
-/** Replaces the classes an assignment is assigned to (empty = everyone). */
-export async function setQuizSetClasses(quizSetId: string, classIds: string[]): Promise<void> {
-  const session = await getTeacherSession();
-  if (!session || session.mode !== "authenticated") throw new Error("Sign in as a teacher first.");
+export class ClassTargetingError extends Error {
+  readonly code = "CLASS_TARGETING_INVALID";
+  constructor(message: string) {
+    super(message);
+    this.name = "ClassTargetingError";
+  }
+}
+
+/**
+ * Validates that every class id belongs to the teacher. Throws instead
+ * of silently dropping unknown/foreign ids: silently filtering turned a
+ * targeted (private) assignment into a public one. ownerIdOverride is a
+ * trusted internal owner id (server-store, taken from the authenticated
+ * teacher session at the route), never client input; without it the
+ * signed-in teacher's session is used.
+ */
+export async function assertTeacherOwnsClasses(
+  classIds: string[],
+  ownerIdOverride?: string,
+): Promise<void> {
+  const targets = [...new Set(classIds)];
+  if (targets.length === 0) return;
+  const session = ownerIdOverride ? null : await getTeacherSession();
+  const ownerId = ownerIdOverride ?? (session?.mode === "authenticated" ? session.id : null);
+  if (!ownerId) throw new Error("Sign in as a teacher first.");
   if (!isNeonConfigured()) throw new Error("Classes need Neon. Configure it first.");
-  // Only the assignment's owner may retarget it, and only to their own
-  // classes; both checks are predicates on the writes themselves.
+  const placeholders = targets.map((_, index) => `$${index + 2}`).join(", ");
+  const rows = await dbQuery<Record<string, unknown>>(
+    `select id from public.classes where owner_id = $1 and id in (${placeholders})`,
+    [ownerId, ...targets],
+  );
+  if ((rows ?? []).length !== targets.length) {
+    throw new ClassTargetingError(
+      "One or more selected classes do not belong to this teacher. Nothing was changed.",
+    );
+  }
+}
+
+/**
+ * Replaces the classes an assignment is assigned to (empty = everyone,
+ * only when the caller explicitly passes an empty list). Fail-closed:
+ * any class id that is not the teacher's own class aborts the whole
+ * retarget before any write — invalid ids are never silently dropped,
+ * because dropping them could widen a private quiz to everyone. The
+ * stale-row delete + insert (including owner_id, matching the composite
+ * owner FKs) runs as one statement over disjoint row sets, so a failure
+ * cannot leave the assignment untargeted (public) halfway, and the
+ * saved row count is verified before returning.
+ */
+export async function setQuizSetClasses(
+  quizSetId: string,
+  classIds: string[],
+  ownerIdOverride?: string,
+): Promise<void> {
+  const session = await getTeacherSession();
+  const ownerId = ownerIdOverride ?? (session?.mode === "authenticated" ? session.id : null);
+  if (!ownerId) throw new Error("Sign in as a teacher first.");
+  if (!isNeonConfigured()) throw new Error("Classes need Neon. Configure it first.");
+  const targets = [...new Set(classIds)];
+  // Fail closed BEFORE any write: an invalid/foreign class id aborts the
+  // whole retarget, leaving the previous targeting untouched instead of
+  // silently widening the audience to everyone.
+  await assertTeacherOwnsClasses(targets, ownerId);
   const owned = await dbQuery<Record<string, unknown>>(
     "select id from public.quiz_sets where id = $1 and owner_id = $2",
-    [quizSetId, session.id],
+    [quizSetId, ownerId],
   );
-  if (!owned?.[0]) throw new Error("Assignment not found.");
-  const ownRows = await dbQuery<Record<string, unknown>>(
-    "select id from public.classes where owner_id = $1",
-    [session.id],
-  );
-  const ownIds = new Set((ownRows ?? []).map((row) => String(row.id)));
-  const targets = [...new Set(classIds)].filter((classId) => ownIds.has(classId));
-  await dbQuery("delete from public.quiz_set_classes where quiz_set_id = $1", [quizSetId]);
-  if (targets.length === 0) return;
-  const values = targets.map((_, index) => `($1, $${index + 2})`).join(", ");
+  if (!owned?.[0]) throw new ClassTargetingError("Assignment not found for this teacher.");
+  if (targets.length === 0) {
+    await dbQuery(
+      `delete from public.quiz_set_classes qc
+       using public.quiz_sets qs
+       where qc.quiz_set_id = qs.id and qs.id = $1 and qs.owner_id = $2`,
+      [quizSetId, ownerId],
+    );
+    return;
+  }
+  const values = targets.map((_, index) => `($1::uuid, $${index + 3}::uuid, $2::text)`).join(", ");
+  const keepPlaceholders = targets.map((_, index) => `$${index + 3}`).join(", ");
   await dbQuery(
-    `insert into public.quiz_set_classes (quiz_set_id, class_id) values ${values}
+    `with removed as (
+       delete from public.quiz_set_classes
+       where quiz_set_id = $1 and class_id not in (${keepPlaceholders})
+       returning class_id
+     )
+     insert into public.quiz_set_classes (quiz_set_id, class_id, owner_id)
+     select v.quiz_set_id, v.class_id, v.owner_id
+     from (values ${values}) as v(quiz_set_id, class_id, owner_id)
+     join public.quiz_sets qs on qs.id = v.quiz_set_id and qs.owner_id = v.owner_id
+     join public.classes c on c.id = v.class_id and c.owner_id = v.owner_id
      on conflict (quiz_set_id, class_id) do nothing`,
-    [quizSetId, ...targets],
+    [quizSetId, ownerId, ...targets],
   );
+  const saved = await dbQuery<Record<string, unknown>>(
+    "select class_id from public.quiz_set_classes where quiz_set_id = $1",
+    [quizSetId],
+  );
+  if ((saved ?? []).length !== targets.length) {
+    throw new ClassTargetingError("Class targeting could not be saved completely.");
+  }
 }
 
 /**
