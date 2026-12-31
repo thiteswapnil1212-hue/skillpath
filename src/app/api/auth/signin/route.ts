@@ -2,8 +2,11 @@ import { z } from "zod";
 import { getNeonAuth } from "@/lib/auth/neon-auth";
 import { ensureStudentProfile } from "@/lib/auth/session";
 import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
-import { getCurrentLearnerId, migrateAnonymousMastery, setLearnerIdCookie } from "@/features/assessments/mastery-store";
+import { getAnonymousLearnerId, migrateAnonymousMastery, setLearnerIdCookie } from "@/features/assessments/mastery-store";
 import { apiFailure, apiSuccess } from "@/types/api";
+import { clearDemoStudentSession } from "@/lib/auth/student-session";
+import { clearDemoTeacherSession } from "@/lib/auth/teacher-session";
+import { crossOriginResponse, isSameOriginRequest } from "@/lib/request-origin";
 
 const credentialsSchema = z.object({
   email: z.string().trim().min(1).max(254),
@@ -11,6 +14,7 @@ const credentialsSchema = z.object({
 }).strict();
 
 export async function POST(request: Request): Promise<Response> {
+  if (!isSameOriginRequest(request)) return crossOriginResponse();
   // Credential-stuffing guardrail: generous for a human retrying a password,
   // tight enough to slow automated guessing. Per-instance in-memory limit
   // (see src/lib/rate-limit.ts) — a guardrail, not account lockout.
@@ -34,6 +38,9 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(apiFailure("INVALID_CREDENTIALS", "Enter your email and password."), { status: 400 });
   }
 
+  const emailLimit = checkRateLimit(`auth-signin-email:${parsed.data.email.trim().toLowerCase()}`, 10, 60_000);
+  if (!emailLimit.allowed) return rateLimitResponse(emailLimit.retryAfterSeconds);
+
   const { data, error } = await auth.signIn.email({
     email: parsed.data.email,
     password: parsed.data.password,
@@ -46,14 +53,18 @@ export async function POST(request: Request): Promise<Response> {
   const email = user.email ?? parsed.data.email;
   const { role, requestedRole } = await ensureStudentProfile(user.id, email);
 
-  // First sign-in for this browser: move anonymous progress onto the account,
-  // then point the learner cookie at the account so every later save (arena,
-  // assessments, code submit) lands on the account too. A failed migration
-  // never blocks sign-in; the anonymous row is left for a later retry.
-  const anonymousId = await getCurrentLearnerId();
+  // First sign-in for this browser: move signed-anonymous progress onto
+  // the account (the HMAC cookie is the proof; account ids can never be
+  // a migration source), then clear the learner cookie — identity is
+  // session-derived from here. A failed migration never blocks sign-in.
+  const anonymousId = await getAnonymousLearnerId();
   if (anonymousId && anonymousId !== user.id) {
     await migrateAnonymousMastery(anonymousId, user.id);
   }
+  // Signing in ends any demo in this browser: demo cookies must not
+  // outlive sign-in and override the account's role/workspace.
+  await clearDemoStudentSession();
+  await clearDemoTeacherSession();
   await setLearnerIdCookie(user.id);
 
   return Response.json(apiSuccess({
