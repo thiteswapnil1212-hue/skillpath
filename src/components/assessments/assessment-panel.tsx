@@ -6,7 +6,7 @@ import { ArrowRight, Check, CircleHelp, LoaderCircle, RotateCcw } from "lucide-r
 import { MagneticButton } from "@/components/ui/magnetic-button";
 import { AnimatedNumber } from "@/components/ui/text-animation";
 import { SectionCard } from "@/components/ui/section-card";
-import { scoreAssessment } from "@/features/assessments/question-bank";
+import { submitAssessmentAnswers } from "@/features/assessments/client-api";
 import { conceptTitle } from "@/data/learning";
 import { resolveLocalLearnerId, readLocalMasteryRecord, writeLocalMasteryRecord } from "@/features/assessments/local-mastery-store";
 import type { AssessmentQuestion, AssessmentResult } from "@/types/domain";
@@ -42,10 +42,16 @@ export function AssessmentPanel({ initialQuestions, learnerId: initialLearnerId 
     setError("");
     try {
       const current = readLocalMasteryRecord(learnerId);
-      const scored = scoreAssessment(questions.map((question) => ({ questionId: question.id, choiceId: answers[question.id] })), current.mastery);
+      // Graded on the server against hidden keys; explanations come back
+      // only with the scored result.
+      const scored = await submitAssessmentAnswers(
+        questions.map((question) => ({ questionId: question.id, choiceId: answers[question.id] })),
+      );
       const savedResult: AssessmentResult = { ...scored, persistence: "saved" };
-      setResult(savedResult);
+      // Write first: never show "saved/complete" before the record is
+      // actually persisted (a storage failure must surface as an error).
       writeLocalMasteryRecord(learnerId, { ...current, mastery: savedResult.mastery, assessmentResult: savedResult });
+      setResult(savedResult);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Your answers could not be scored. Please try again.");
     } finally {
@@ -55,7 +61,14 @@ export function AssessmentPanel({ initialQuestions, learnerId: initialLearnerId 
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (result || !currentQuestion || event.target instanceof HTMLTextAreaElement) return;
+      if (result || !currentQuestion || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      // Shortcuts only inside the assessment form, never hijacking
+      // typing/navigation elsewhere on the page.
+      if (!(target instanceof HTMLElement) || !target.closest("form")) return;
+      if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
+        || (target instanceof HTMLInputElement && target.type !== "radio")
+        || target.isContentEditable) return;
       const choiceIndex = Number(event.key) - 1;
       if (choiceIndex >= 0 && choiceIndex < currentQuestion.choices.length) {
         setAnswers((current) => ({ ...current, [currentQuestion.id]: currentQuestion.choices[choiceIndex].id }));
@@ -84,7 +97,7 @@ export function AssessmentPanel({ initialQuestions, learnerId: initialLearnerId 
           {currentQuestion && <motion.fieldset key={currentQuestion.id} disabled={submitting} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ type: "spring", stiffness: 120, damping: 20 }} className="py-7" aria-label={`Question ${currentIndex + 1}`}>
             <legend className="max-w-full whitespace-pre-line text-base font-bold leading-7 text-ink">{currentQuestion.prompt}</legend>
             <div className="mt-6 space-y-2">
-              {currentQuestion.choices.map((choice, index) => { const selected = answers[currentQuestion.id] === choice.id; return <label key={choice.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3.5 text-sm transition ${selected ? "border-brand bg-brand-soft text-ink" : "border-[var(--line)] hover:border-brand/50"}`}><input className="sr-only" type="radio" name={currentQuestion.id} value={choice.id} checked={selected} onChange={() => setAnswers((current) => ({ ...current, [currentQuestion.id]: choice.id }))} /><span className={`grid size-5 shrink-0 place-items-center rounded-full border ${selected ? "border-brand" : "border-white/25"}`}>{selected && <motion.span layoutId="assessment-choice" className="size-2.5 rounded-full bg-brand" />}</span><span className="flex-1">{choice.text}</span><span className="text-[10px] font-bold text-muted">{index + 1}</span></label>; })}
+              {currentQuestion.choices.map((choice, index) => { const selected = answers[currentQuestion.id] === choice.id; return <label key={choice.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3.5 text-sm transition focus-within:ring-2 focus-within:ring-brand/70 ${selected ? "border-brand bg-brand-soft text-ink" : "border-[var(--line)] hover:border-brand/50"}`}><input className="sr-only" type="radio" name={currentQuestion.id} value={choice.id} checked={selected} onChange={() => setAnswers((current) => ({ ...current, [currentQuestion.id]: choice.id }))} /><span className={`grid size-5 shrink-0 place-items-center rounded-full border ${selected ? "border-brand" : "border-white/25"}`}>{selected && <motion.span layoutId="assessment-choice" className="size-2.5 rounded-full bg-brand" />}</span><span className="flex-1">{choice.text}</span><span className="text-[10px] font-bold text-muted">{index + 1}</span></label>; })}
             </div>
           </motion.fieldset>}
         </AnimatePresence>
