@@ -130,7 +130,7 @@ export function VoiceVivaButton({
           <option value="hi-IN">Hindi</option>
         </select>
       </label>
-      <span className="text-[11px] text-white/45">Audio stays with your browser — SkillPath never receives or stores it.</span>
+      <span className="text-[11px] text-white/45">Your browser&apos;s speech service may send audio to its vendor&apos;s servers to transcribe it. SkillPath never receives or stores the recording — only the text you approve.</span>
       {message && <p role="status" aria-live="polite" className="w-full text-[11px] leading-5 text-[#e8bd64]">{message}</p>}
     </div>
   );
