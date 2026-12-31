@@ -60,12 +60,12 @@ export function IntegrityReviewQueue() {
     <div className="flex flex-wrap items-start justify-between gap-5 border-b border-white/10 px-5 py-6 sm:px-7">
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#b35c53]/35 bg-[#3b211f]/70 text-[#ffb3aa]"><ShieldAlert size={18} /></span>
-        <div><p className="eyebrow text-[#ffb3aa]">Integrity review</p><h2 className="mt-2 text-2xl font-semibold tracking-[-.04em] text-ink">Flagged for review</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Review session evidence in context and jump directly to the moment that created the signal.</p></div>
+        <div><p className="eyebrow text-[#ffb3aa]">Integrity review</p><h2 className="mt-2 text-2xl font-semibold tracking-[-.04em] text-ink">Flagged for review</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Sessions recorded on this device only. Students' own devices are not collected here, so this is not a class-wide integrity check.</p></div>
       </div>
       <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-muted"><input type="checkbox" checked={showSamples} onChange={(event) => setShowSamples(event.target.checked)} className="accent-[#e8bd64]" /> Show sample sessions</label>
     </div>
 
-    {rows.length === 0 ? <p className="px-5 py-8 text-sm text-muted sm:px-7">No sessions flagged for review yet.</p> : <div className="divide-y divide-white/10 px-5 py-2 sm:px-7">
+    {rows.length === 0 ? <p className="px-5 py-8 text-sm text-muted sm:px-7">No flagged sessions on this device. That says nothing about sessions on students' own devices, which are not collected here.</p> : <div className="divide-y divide-white/10 px-5 py-2 sm:px-7">
       {rows.map((row) => {
         return <details key={row.key} className="group py-3">
           <summary className="flex w-full cursor-pointer list-none flex-wrap items-center gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-white/[.035] [&::-webkit-details-marker]:hidden">
