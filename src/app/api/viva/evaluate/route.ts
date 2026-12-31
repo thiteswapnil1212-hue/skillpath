@@ -60,6 +60,9 @@ function parseVivaRequest(value: unknown): VivaEvaluateRequest | null {
   ) return null;
 
   const requestedMissionId = candidate.missionId as string | undefined;
+  // Invented mission ids must not mint unlimited once-per-mission claims:
+  // only real arena missions (plus the historical countdown key) count.
+  if (requestedMissionId && requestedMissionId !== "countdown" && !(requestedMissionId in MISSION_CONCEPTS)) return null;
   return {
     language: source.data.language,
     sourceCode: source.data.sourceCode,
