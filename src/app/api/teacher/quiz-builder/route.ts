@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { apiFailure, apiSuccess } from "@/types/api";
 import { buildBankQuizAssignmentQuestions, getBankQuizQuestions } from "@/features/assessments/question-bank";
-import { saveAssignment } from "@/features/teacher-portal/server-store";
+import { OwnershipError, saveAssignment } from "@/features/teacher-portal/server-store";
 import type { TeacherQuizSet } from "@/features/teacher-portal/contracts";
 import { getTeacherSession } from "@/lib/auth/teacher-session";
 import { persistenceErrorDetails } from "@/lib/persistence";
@@ -42,6 +42,9 @@ async function teacherId(): Promise<string> {
 function authFailure(error: unknown, fallbackCode: string, fallbackMessage: string): Response {
   if (error instanceof Error && error.message === "UNAUTHENTICATED") {
     return Response.json(apiFailure("TEACHER_AUTH_REQUIRED", "Teacher access is required."), { status: 401 });
+  }
+  if (error instanceof OwnershipError) {
+    return Response.json(apiFailure(error.code, error.message), { status: 403 });
   }
   const failure = persistenceErrorDetails(error, fallbackCode, fallbackMessage);
   return Response.json(apiFailure(failure.code, failure.message), { status: failure.status });
