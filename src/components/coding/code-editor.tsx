@@ -69,6 +69,12 @@ function isCodeSubmissionResponse(value: unknown): value is CodeSubmissionRespon
       && item.probability <= 1);
 }
 
+function submitNonce(): string {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function describeFailure(code: string | undefined, fallback: string) {
   switch (code) {
     case "EXECUTION_PROVIDER_NOT_CONFIGURED":
@@ -168,7 +174,8 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   const [trace, setTrace] = useState<{ result: TraceResult; source: string } | null>(null);
   const [traceError, setTraceError] = useState("");
   const [editorSettings, setEditorSettings] = useState<EditorSettings>(DEFAULT_EDITOR_SETTINGS);
-  const pastePending = useRef(false);
+  const pasteAtRef = useRef(0);
+  const executionPending = useRef(false);
   const localPythonMastery = useRef<ConceptMastery[]>([]);
   const editorSubscription = useRef<IDisposable | null>(null);
   const recordEventRef = useRef<(kind: SessionEvent["kind"], payload?: SessionEvent["payload"]) => void>(() => {});
@@ -251,7 +258,22 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
     if (!sessionId) return;
     const timestamp = new Date().toISOString();
     setTimeline((current) => {
-      const previousTime = current.length > 0 ? Date.parse(current[current.length - 1].occurredAt) : 0;
+      const last = current[current.length - 1];
+      // Coalesce keystroke edits within 2s into one event and cap the
+      // timeline: one event per keystroke grew storage unbounded.
+      if (kind === "edit" && last?.kind === "edit"
+        && Date.parse(timestamp) - Date.parse(last.occurredAt) < 2_000) {
+        const merged = {
+          ...last,
+          payload: {
+            charsInserted: (last.payload?.charsInserted ?? 0) + (payload?.charsInserted ?? 0),
+            charsDeleted: (last.payload?.charsDeleted ?? 0) + (payload?.charsDeleted ?? 0),
+            isPaste: last.payload?.isPaste === true || payload?.isPaste === true,
+          },
+        };
+        return [...current.slice(0, -1), merged];
+      }
+      const previousTime = last ? Date.parse(last.occurredAt) : 0;
       const occurredAt = Date.parse(timestamp) <= previousTime
         ? new Date(previousTime + 1).toISOString()
         : timestamp;
@@ -261,7 +283,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         kind,
         occurredAt,
         ...(payload ? { payload } : {}),
-      }];
+      }].slice(-500);
     });
   }, [sessionId]);
 
@@ -271,16 +293,19 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
 
   const onEditorMount: OnMount = useCallback((editor) => {
     editorSubscription.current?.dispose();
-    editorSubscription.current = editor.onDidChangeModelContent((change) => {
+    const pasteSubscription = editor.onDidPaste(() => { pasteAtRef.current = Date.now(); });
+    const changeSubscription = editor.onDidChangeModelContent((change) => {
       const charsInserted = change.changes.reduce((total, item) => total + item.text.length, 0);
       const charsDeleted = change.changes.reduce((total, item) => total + item.rangeLength, 0);
       recordEventRef.current("edit", {
         charsInserted,
         charsDeleted,
-        isPaste: pastePending.current,
+        // Paste flag from the editor's own paste event timestamp, not a
+        // microtask flag that any later change could consume.
+        isPaste: Date.now() - pasteAtRef.current < 1_000,
       });
-      pastePending.current = false;
     });
+    editorSubscription.current = { dispose: () => { pasteSubscription.dispose(); changeSubscription.dispose(); } };
   }, []);
 
   useEffect(() => () => editorSubscription.current?.dispose(), []);
@@ -429,6 +454,16 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   }
 
   async function requestExecution(action: "run" | "submit" | "hostile") {
+    if (executionPending.current) return;
+    executionPending.current = true;
+    try {
+      await requestExecutionOnce(action);
+    } finally {
+      executionPending.current = false;
+    }
+  }
+
+  async function requestExecutionOnce(action: "run" | "submit" | "hostile") {
     const isSubmission = action !== "run";
     if (isSubmission && learnerId) {
       // Real practice time for this mission slice (capped in the store),
@@ -458,8 +493,9 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
       setMessage(firstRun ? "Loading Python…" : action === "submit" ? "Running hidden tests…" : "Running Python…");
       try {
         const pythonSampleCall = action === "run" ? sampleCallLabel(activeMissionId, missionDetail.functionName.python) : null;
+        const nonce = submitNonce();
         const pythonSource = action === "submit"
-          ? `${submittedSource}\n${isCountDownMission ? buildCountDownHarness("python") : buildMissionHarness(activeMissionId, "python")}`
+          ? `${submittedSource}\n${isCountDownMission ? buildCountDownHarness("python", nonce) : buildMissionHarness(activeMissionId, "python", nonce)}`
           : action === "run"
             ? buildSampleRunProgram(submittedSource, activeMissionId, "python", missionDetail.functionName.python) ?? submittedSource
             : submittedSource;
@@ -473,8 +509,8 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
 
         if (action === "submit") {
           const hiddenTests = isCountDownMission
-            ? parseCountDownTestOutput(result.output)
-            : parseMissionTestOutput(result.output, activeMissionId);
+            ? parseCountDownTestOutput(result.output, nonce)
+            : parseMissionTestOutput(result.output, activeMissionId, nonce);
           if (!hiddenTests) {
             setErrorCode("INVALID_PYTHON_OUTPUT");
             setMessage(`The Python runtime finished, but the hidden-test output was not valid. Check that ${missionDetail.functionName.python} returns the expected result and try again.`);
@@ -520,8 +556,9 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
       setMessage(action === "run" ? "Running JavaScript…" : action === "hostile" ? "Running hostile input with a 12-second timeout…" : "Running hidden tests…");
       try {
         const javascriptSampleCall = action === "run" ? sampleCallLabel(activeMissionId, missionDetail.functionName.javascript) : null;
+        const nonce = submitNonce();
         const javascriptSource = action === "submit"
-          ? `${submittedSource}\n${isCountDownMission ? buildCountDownHarness("javascript") : buildMissionHarness(activeMissionId, "javascript")}`
+          ? `${submittedSource}\n${isCountDownMission ? buildCountDownHarness("javascript", nonce) : buildMissionHarness(activeMissionId, "javascript", nonce)}`
           : action === "run"
             ? buildSampleRunProgram(submittedSource, activeMissionId, "javascript", missionDetail.functionName.javascript) ?? submittedSource
             : submittedSource;
@@ -535,8 +572,8 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
 
         if (action === "submit") {
           const hiddenTests = isCountDownMission
-            ? parseCountDownTestOutput(result.output)
-            : parseMissionTestOutput(result.output, activeMissionId);
+            ? parseCountDownTestOutput(result.output, nonce)
+            : parseMissionTestOutput(result.output, activeMissionId, nonce);
           if (!hiddenTests) {
             setErrorCode("INVALID_JAVASCRIPT_OUTPUT");
             setMessage(`The JavaScript worker finished, but the hidden-test output was not valid. Check that ${missionDetail.functionName.javascript} returns the expected result and try again.`);
@@ -614,8 +651,8 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
         setSubmission(candidate.data);
         recordCompletionIfPassed(candidate.data.passed, candidate.data.total);
         const remoteFirstError = candidate.data.cases.find((testCase) => testCase.error)?.error;
-        setMessage(`${candidate.data.passed} of ${candidate.data.total} hidden tests passed.${remoteFirstError ? ` Your code raised ${remoteFirstError} on a hidden test.` : ""} Nice work.`);
-        if (action === "submit" && candidate.data.passed / candidate.data.total >= 0.6) {
+        setMessage(`${candidate.data.passed} of ${candidate.data.total} hidden tests passed.${remoteFirstError ? ` Your code raised ${remoteFirstError} on a hidden test.` : ""}${candidate.data.total > 0 && candidate.data.passed / candidate.data.total >= 0.6 ? " Nice work." : ""}`);
+        if (action === "submit" && candidate.data.total > 0 && candidate.data.passed / candidate.data.total >= 0.6) {
           const viva = isCountDownMission ? prepareVivaForSubmit(submittedSource) : prepareGenericVivaForSubmit(submittedSource);
           setVivaQuestions(viva.questions);
           setVivaMessage(viva.message);
@@ -697,10 +734,7 @@ export function CodeEditor({ learnerId: initialLearnerId, missionId }: { learner
   })();
 
   return <div className="space-y-5">
-    <div className="overflow-hidden rounded-[22px] border border-brand/20 bg-[var(--panel)] shadow-[0_22px_80px_rgba(0,0,0,.24)] before:block before:h-px before:bg-gradient-to-r before:from-transparent before:via-brand/70 before:to-transparent" onPasteCapture={() => {
-      pastePending.current = true;
-      queueMicrotask(() => { pastePending.current = false; });
-    }}>
+    <div className="overflow-hidden rounded-[22px] border border-brand/20 bg-[var(--panel)] shadow-[0_22px_80px_rgba(0,0,0,.24)] before:block before:h-px before:bg-gradient-to-r before:from-transparent before:via-brand/70 before:to-transparent">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
       <div className="flex flex-wrap items-center gap-3"><span className="flex items-center gap-1.5" aria-hidden="true"><i className="size-2 rounded-full bg-[#ff6b62]" /><i className="size-2 rounded-full bg-[#f4bd4f]" /><i className="size-2 rounded-full bg-[#55c86a]" /></span><span className="text-xs font-bold text-white/85">solution</span><span className="text-xs text-white/40">/</span><code className="rounded-md bg-white/5 px-2 py-1 font-mono text-[11px] font-semibold text-brand">{missionDetail.functionName[language]}</code><label htmlFor="language" className="sr-only">Editor language</label><select id="language" value={language} disabled={pending} onChange={(event) => changeLanguage(event.target.value as CodeExecutionRequest["language"])} className="rounded-lg border border-white/10 bg-[#18262e] px-2.5 py-2.5 text-xs font-semibold text-white/80 disabled:opacity-60"><option value="javascript">JavaScript</option><option value="python">Python</option></select><label htmlFor="editor-font-size" className="sr-only">Editor font size</label><select id="editor-font-size" aria-label="Editor font size" value={editorSettings.fontSize} onChange={(event) => changeEditorSettings({ ...editorSettings, fontSize: Number(event.target.value) })} className="rounded-lg border border-white/10 bg-[#18262e] px-2 py-2.5 text-xs font-semibold text-white/80"><option value={12}>12px</option><option value={13}>13px</option><option value={14}>14px</option><option value={16}>16px</option></select><label htmlFor="editor-theme" className="sr-only">Editor theme</label><select id="editor-theme" aria-label="Editor theme" value={editorSettings.theme} onChange={(event) => changeEditorSettings({ ...editorSettings, theme: event.target.value as EditorSettings["theme"] })} className="rounded-lg border border-white/10 bg-[#18262e] px-2 py-2.5 text-xs font-semibold text-white/80"><option value="vs-dark">Dark</option><option value="vs">Light</option><option value="hc-black">High contrast</option></select><label htmlFor="editor-tab-size" className="sr-only">Editor tab size</label><select id="editor-tab-size" aria-label="Editor tab size" value={editorSettings.tabSize} onChange={(event) => changeEditorSettings({ ...editorSettings, tabSize: Number(event.target.value) })} className="rounded-lg border border-white/10 bg-[#18262e] px-2 py-2.5 text-xs font-semibold text-white/80"><option value={2}>Tab 2</option><option value={4}>Tab 4</option></select></div>
       <div className="flex flex-wrap items-center gap-2"><span title="Run status" className="inline-flex items-center gap-1.5 text-[11px] text-[#e8bd64]"><Settings2 size={13} /> {"Ready"}</span><MagneticButton><button type="button" onClick={() => void requestExecution("run")} disabled={pending} className={`relative inline-flex items-center gap-1.5 overflow-hidden rounded-lg bg-brand px-3 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-60 ${pending ? "animate-pulse" : ""}`}>{pending && <span className="absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-white/35 animate-[shimmer_1.2s_infinite]" />}<Play size={13} fill="currentColor" /> {pending ? (pythonLoading ? "Loading Python…" : "Running") : "Run"}</button></MagneticButton><button type="button" onClick={() => void requestExecution("submit")} disabled={pending} className="inline-flex items-center gap-1.5 rounded-lg border border-brand/40 px-3 py-2.5 text-xs font-bold text-brand hover:bg-brand/10 disabled:opacity-60"><Send size={13} /> Submit</button>{language === "python" && <button type="button" onClick={() => void requestTrace()} disabled={pending} aria-label="Trace Python step by step" className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/75 hover:border-brand/50 hover:text-brand disabled:opacity-60"><Footprints size={13} /> Trace</button>}<button type="button" onClick={() => void requestExecution("hostile")} disabled={pending} className="inline-flex rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/65 hover:border-brand/50 hover:text-brand disabled:opacity-60">Try hostile input</button>{draftSaved && <button type="button" onClick={resetToStarter} disabled={pending} className="inline-flex rounded-lg border border-white/15 px-3 py-2.5 text-xs font-semibold text-white/65 hover:border-brand/50 hover:text-brand disabled:opacity-60">Reset to starter</button>}</div>
