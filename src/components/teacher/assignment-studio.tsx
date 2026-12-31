@@ -42,6 +42,9 @@ export function AssignmentStudio() {
   const [visualExplanation, setVisualExplanation] = useState<VisualExplanation | null>(null);
   const [classes, setClasses] = useState<Array<{ id: string; name: string; inviteCode: string }>>([]);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
+  const [classesState, setClassesState] = useState<"loading" | "ready" | "error">("loading");
+  const [audienceConfirmed, setAudienceConfirmed] = useState(false);
+  const savePending = useRef(false);
   const [dueDate, setDueDate] = useState("");
   const [submissionCounts, setSubmissionCounts] = useState<Record<string, { submissions: number; learners: number }>>({});
   const [message, setMessage] = useState("");
@@ -97,9 +100,10 @@ export function AssignmentStudio() {
       try {
         const response = await fetch("/api/teacher/classes", { cache: "no-store" });
         const payload = await response.json() as ApiResponse<{ classes: Array<{ id: string; name: string; inviteCode: string }> }>;
-        if (response.ok && payload.ok) setClasses(payload.data.classes);
+        if (response.ok && payload.ok) { setClasses(payload.data.classes); setClassesState("ready"); }
+        else setClassesState("error");
       } catch {
-        // No classes (demo mode or Supabase not configured) — the picker stays hidden.
+        setClassesState("error");
       }
     };
     void loadClasses();
@@ -202,7 +206,8 @@ export function AssignmentStudio() {
     setGenerationSeconds(0);
     setGenerationFailed(false);
     setLocalDrafted(false);
-    setQuestions([]);
+    // Approved drafts survive generation: clearing here destroyed the
+    // teacher's reviewed work before the request even succeeded.
     showMessage("Preparing your notes for question generation…");
     try {
       const form = new FormData();
@@ -218,7 +223,11 @@ export function AssignmentStudio() {
       const payload = await response.json() as ApiResponse<{ questions: GeneratedQuestion[]; requestedCount: number; visualExplanation: VisualExplanation | null; sourceFile: string; difficulty: QuestionDifficulty; generationProvider: "gemini" | "ollama"; retrieval: { chunks: Array<{ id: string; page: number | null; excerpt: string }> } }>;
       if (!response.ok || !payload.ok) throw new Error(payload.ok ? "Questions could not be created right now." : payload.error.message);
       const generatedQuestions = payload.data.questions.map((question) => ({ id: question.id, prompt: question.prompt, answer: question.correctAnswer, source: question.source.excerpt, difficulty: question.difficulty, options: question.options, explanation: question.explanation, sourceDocumentId: question.source.documentId, sourcePage: question.source.page, reviewStatus: "draft" as const, generationStatus: question.generationStatus }));
-      setQuestions(generatedQuestions);
+      setQuestions((current) => {
+        const approved = current.filter((question) => question.reviewStatus === "reviewed" || question.reviewStatus === "published");
+        const approvedPrompts = new Set(approved.map((question) => question.prompt.trim().toLowerCase()));
+        return [...approved, ...generatedQuestions.filter((question) => !approvedPrompts.has(question.prompt.trim().toLowerCase()))];
+      });
       setLocalDrafted(false);
       setVisualExplanation(payload.data.visualExplanation);
       setContent((current) => current || `Questions generated from ${payload.data.sourceFile}.`);
@@ -242,7 +251,11 @@ export function AssignmentStudio() {
       showMessage("No question-ready sentences were found in the notes. Add substantive sentences with specific terms, numbers, or concepts and try again.", true);
       return;
     }
-    setQuestions(drafts);
+    setQuestions((current) => {
+      const approved = current.filter((question) => question.reviewStatus === "reviewed" || question.reviewStatus === "published");
+      const approvedPrompts = new Set(approved.map((question) => question.prompt.trim().toLowerCase()));
+      return [...approved, ...drafts.filter((question) => !approvedPrompts.has(question.prompt.trim().toLowerCase()))];
+    });
     setVisualExplanation(null);
     setGenerationFailed(false);
     setLocalDrafted(true);
@@ -258,11 +271,28 @@ export function AssignmentStudio() {
 
   function approveQuestion(id: string) {
     setQuestions((current) => current.map((question) => question.id === id
-      ? { ...question, generationStatus: "grounded", reviewStatus: "reviewed" }
+      // Approval records the teacher's review only; it must not
+      // fabricate a "grounded" generation status the source check
+      // never established.
+      ? { ...question, reviewStatus: "reviewed" }
       : question));
   }
 
   async function saveAssignment(status: "draft" | "published", questionList = questions, visualGuide = visualExplanation): Promise<boolean> {
+    if (savePending.current) return false;
+    if (status === "published" && !audienceConfirmed) {
+      showMessage("Choose who can see this assignment before publishing — selected classes, or Everyone explicitly.", true);
+      return false;
+    }
+    savePending.current = true;
+    try {
+      return await saveAssignmentOnce(status, questionList, visualGuide);
+    } finally {
+      savePending.current = false;
+    }
+  }
+
+  async function saveAssignmentOnce(status: "draft" | "published", questionList = questions, visualGuide = visualExplanation): Promise<boolean> {
     if (!title.trim() || !subject.trim() || !topic.trim() || questionList.length === 0) {
       showMessage("Add a title, subject, topic, and at least one question before saving.", true);
       return false;
@@ -271,7 +301,7 @@ export function AssignmentStudio() {
       showMessage(learningStage === "diagnostic" ? "A published diagnostic needs 4 to 5 questions. Generate or prepare more questions before publishing." : "A published follow-up set needs 6 to 7 questions. Generate or prepare more questions before publishing.", true);
       return false;
     }
-    if (status === "published" && questionList.some((question) => question.generationStatus !== "grounded" || (question.reviewStatus !== "reviewed" && question.reviewStatus !== "published"))) {
+    if (status === "published" && questionList.some((question) => question.reviewStatus !== "reviewed" && question.reviewStatus !== "published")) {
       showMessage("Approve every question after checking its wording, answer, and source before publishing.", true);
       return false;
     }
@@ -440,6 +470,7 @@ export function AssignmentStudio() {
     setQuestions(assignment.questions);
     setVisualExplanation(assignment.visualExplanation ?? null);
     setSelectedClassIds(assignment.classIds ?? []);
+    setAudienceConfirmed(true);
     setDueDate(assignment.dueAt ? assignment.dueAt.slice(0, 10) : "");
     showMessage("Draft loaded for editing.");
   }
@@ -457,17 +488,19 @@ export function AssignmentStudio() {
   }
 
   const published = assignments.filter((assignment) => assignment.status === "published");
-  const approvedQuestionCount = questions.filter((question) => question.generationStatus === "grounded" && question.reviewStatus === "reviewed").length;
+  const approvedQuestionCount = questions.filter((question) => question.reviewStatus === "reviewed" || question.reviewStatus === "published").length;
   const validQuestionCount = learningStage === "diagnostic"
     ? questions.length >= 4 && questions.length <= 5
     : questions.length >= 6 && questions.length <= 7;
   const canPublish = Boolean(title.trim() && subject.trim() && topic.trim())
     && validQuestionCount
+    && audienceConfirmed
     && approvedQuestionCount === questions.length;
   const publishBlockers: string[] = [];
   if (!title.trim() || !subject.trim() || !topic.trim()) publishBlockers.push("add a title, subject, and topic");
   if (!validQuestionCount) publishBlockers.push(learningStage === "diagnostic" ? "use 4–5 questions for a diagnostic" : "use 6–7 questions for follow-up practice");
   if (approvedQuestionCount !== questions.length) publishBlockers.push(`approve all questions (${approvedQuestionCount}/${questions.length} approved)`);
+  if (!audienceConfirmed) publishBlockers.push("choose the audience (classes or Everyone)");
 
   return (
     <div className="space-y-5">
@@ -491,6 +524,7 @@ export function AssignmentStudio() {
           role="button"
           tabIndex={0}
           aria-label="Upload teaching files by dropping them here or opening the file picker"
+          aria-describedby="assignment-upload-hint"
           onClick={() => fileInputRef.current?.click()}
           onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") fileInputRef.current?.click(); }}
           onDragEnter={(event) => { event.preventDefault(); setIsDraggingFiles(true); }}
@@ -502,7 +536,7 @@ export function AssignmentStudio() {
         >
           <Upload size={18} className={`mx-auto ${isDraggingFiles ? "text-brand" : "text-white/40"}`} />
           <p className="mt-2 text-xs font-semibold text-white/75">Drop your notes or course file here</p>
-          <p className="mt-1 text-[11px] text-muted">or click to choose a PDF, presentation, or text file</p>
+          <p id="assignment-upload-hint" className="mt-1 text-[11px] text-muted">or click to choose a PDF, presentation, or text file. AI-generated drafts are labelled and need your approval before publishing.</p>
         </div>
 
         {selectedFiles.length > 0 && <div className="mt-4 rounded-xl border border-brand/20 bg-brand/[.05] p-4">
@@ -619,11 +653,14 @@ export function AssignmentStudio() {
                 <label className="text-xs font-semibold text-white/75">Due date <span className="font-normal text-white/40">(optional)</span>
                   <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="mt-2 w-full border border-[var(--line)] bg-[#0b0d0f] px-3 py-3 text-sm text-ink outline-none focus:border-brand" />
                 </label>
-                {classes.length > 0 && <fieldset className="sm:col-span-2">
-                  <legend className="text-xs font-semibold text-white/75">Publish to classes <span className="font-normal text-white/40">(leave all unchecked to publish to every student)</span></legend>
+                <fieldset className="sm:col-span-2">
+                  <legend className="text-xs font-semibold text-white/75">Publish to <span className="font-normal text-white/40">(choose classes, or Everyone explicitly — publishing never defaults to everyone)</span></legend>
+                  {classesState === "loading" && <p className="mt-2 text-xs text-muted">Loading classes…</p>}
+                  {classesState === "error" && <p role="alert" className="mt-2 text-xs text-[#ffb3aa]">Classes could not be loaded. Publishing to a class is unavailable until they load; choose Everyone only if that is really intended.</p>}
+                  <label className={`mt-2 inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${audienceConfirmed && selectedClassIds.length === 0 ? "border-brand bg-brand/[.08] text-ink" : "border-[var(--line)] text-white/70"}`}><input type="checkbox" checked={audienceConfirmed && selectedClassIds.length === 0} onChange={(event) => { setAudienceConfirmed(event.target.checked); if (event.target.checked) setSelectedClassIds([]); }} className="accent-[#e8bd64]" />Everyone</label>
                   <div className="mt-2 flex flex-wrap gap-2">{classes.map((item) => {
                     const checked = selectedClassIds.includes(item.id);
-                    return <label key={item.id} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${checked ? "border-brand bg-brand/[.08] text-ink" : "border-[var(--line)] text-white/70"}`}><input type="checkbox" checked={checked} onChange={() => setSelectedClassIds((current) => checked ? current.filter((id) => id !== item.id) : [...current, item.id])} className="accent-[#e8bd64]" />{item.name}</label>;
+                    return <label key={item.id} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${checked ? "border-brand bg-brand/[.08] text-ink" : "border-[var(--line)] text-white/70"}`}><input type="checkbox" checked={checked} onChange={() => { setAudienceConfirmed(true); setSelectedClassIds((current) => checked ? current.filter((id) => id !== item.id) : [...current, item.id]); }} className="accent-[#e8bd64]" />{item.name}</label>;
                   })}</div>
                 </fieldset>}
               </div>
