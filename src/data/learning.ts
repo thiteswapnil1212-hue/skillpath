@@ -198,7 +198,7 @@ export const ARENA_MISSION_DETAILS: Record<string, ArenaMissionDetail> = {
     starterCode: {
       typescript: "function sortArray(values: number[]): number[] {\n  const sorted = [...values];\n\n  // Sort sorted smallest to largest, by numeric value.\n\n  return sorted;\n}\n\nconsole.log(sortArray([3, 1, 2]));",
       javascript: "function sortArray(values) {\n  const sorted = [...values];\n\n  // Sort sorted smallest to largest, by numeric value.\n\n  return sorted;\n}\n\nconsole.log(sortArray([3, 1, 2]));",
-      python: "def sort_array(values):\n    sorted_values = sorted(values)\n\n    # Sort smallest to largest, by numeric value.\n\n    return sorted_values\n\nprint(sort_array([3, 1, 2]))",
+      python: "def sort_array(values):\n    sorted_values = list(values)\n\n    # Sort sorted_values smallest to largest, by numeric value.\n\n    return sorted_values\n\nprint(sort_array([3, 1, 2]))",
     },
   },
   "store-a-score": {
