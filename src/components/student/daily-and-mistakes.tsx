@@ -11,7 +11,7 @@ import {
   readLocalMasteryRecord,
   writeLocalMasteryRecord,
 } from "@/features/assessments/local-mastery-store";
-import { getPracticeQuestions, scoreAssessment } from "@/features/assessments/question-bank";
+import { fetchPublicQuestions, submitAssessmentAnswers } from "@/features/assessments/client-api";
 import { readAttempts } from "@/features/assessments/solution-history";
 import { calculateStreakDays } from "@/features/teacher-analytics/summary";
 import {
@@ -20,7 +20,6 @@ import {
   pickDailyChallenge,
   readDailyRecords,
   recordDailyChallenge,
-  seededRandom,
   todayKey,
   type DailyRecord,
 } from "@/features/growth/helpers";
@@ -42,6 +41,8 @@ export function DailyAndMistakes() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [result, setResult] = useState<AssessmentResult | null>(null);
   const [mistakeTick, setMistakeTick] = useState(0);
+  const [conceptByQuestion, setConceptByQuestion] = useState<Map<string, string>>(new Map());
+  const [error, setError] = useState("");
 
   const daily = useMemo(() => pickDailyChallenge(LEARNING_MISSIONS), []);
   const today = todayKey();
@@ -60,6 +61,13 @@ export function DailyAndMistakes() {
     const id = resolveLocalLearnerId();
     setLearnerId(id);
     setRecords(readDailyRecords(id));
+    let active = true;
+    fetchPublicQuestions({ conceptIds: CONCEPT_IDS, count: 30, seed: 7 })
+      .then((pool) => {
+        if (active) setConceptByQuestion(new Map(pool.map((question) => [question.id, question.conceptId as string])));
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
   }, []);
 
   const mistakes = useMemo(() => {
@@ -69,8 +77,8 @@ export function DailyAndMistakes() {
     const wrongIds = (record.assessmentResult?.answers ?? [])
       .filter((answer) => !answer.correct)
       .map((answer) => answer.questionId);
-    const publicPool = getPracticeQuestions(CONCEPT_IDS, 30, seededRandom(7));
-    const conceptByQuestion = new Map(publicPool.map((question) => [question.id, question.conceptId as string]));
+    // Question -> concept map comes from the public questions API;
+    // answer keys never reach the browser.
     return deriveMistakes({
       attempts: readAttempts(learnerId),
       missionConcept: (missionId) => LEARNING_MISSIONS.find((mission) => mission.id === missionId)?.conceptId ?? null,
@@ -78,26 +86,42 @@ export function DailyAndMistakes() {
       questionConcept: (questionId) => conceptByQuestion.get(questionId) ?? null,
       assessmentAt: record.assessmentResult?.completedAt ?? null,
     });
-  }, [learnerId, mistakeTick]);
+  }, [learnerId, mistakeTick, conceptByQuestion]);
 
   const weakConcepts = mistakeConcepts(mistakes);
   const completed = learnerId ? readCompletedMissions(learnerId) : [];
 
-  function startDaily() {
+  async function startDaily() {
     if (!daily) return;
-    setQuestions(getPracticeQuestions([daily.mission.conceptId], 3, seededRandom(daily.questionSeed)));
-    setAnswers({});
-    setResult(null);
+    setError("");
+    try {
+      setQuestions(await fetchPublicQuestions({
+        conceptIds: [daily.mission.conceptId],
+        count: 3,
+        seed: Number(daily.questionSeed),
+      }));
+      setAnswers({});
+      setResult(null);
+    } catch (startError) {
+      setError(startError instanceof Error ? startError.message : "Questions could not be loaded.");
+    }
   }
 
-  function finishDaily() {
+  async function finishDaily() {
     if (!daily || !learnerId) return;
     const answered = questions
       .filter((question) => answers[question.id])
       .map((question) => ({ questionId: question.id, choiceId: answers[question.id] }));
-    if (answered.length === 0) return;
+    if (questions.length === 0 || answered.length < questions.length) return;
+    setError("");
+    let scored;
+    try {
+      scored = await submitAssessmentAnswers(answered);
+    } catch (finishError) {
+      setError(finishError instanceof Error ? finishError.message : "Your answers could not be scored.");
+      return;
+    }
     const current = readLocalMasteryRecord(learnerId);
-    const scored = scoreAssessment(answered, current.mastery);
     writeLocalMasteryRecord(learnerId, { ...current, mastery: scored.mastery });
     setResult(scored);
     setRecords(recordDailyChallenge(learnerId, {
@@ -132,7 +156,7 @@ export function DailyAndMistakes() {
                 Open today&apos;s mission
               </Link>
               {!doneToday && questions.length === 0 && (
-                <button type="button" onClick={startDaily} className="rounded-lg border border-brand/50 px-3.5 py-2.5 text-xs font-bold text-brand hover:bg-brand/10">
+                <button type="button" onClick={() => void startDaily()} className="rounded-lg border border-brand/50 px-3.5 py-2.5 text-xs font-bold text-brand hover:bg-brand/10">
                   Start 3 questions
                 </button>
               )}
@@ -145,6 +169,7 @@ export function DailyAndMistakes() {
                 Today's challenge is done — {doneToday.questionsCorrect}/{doneToday.questionsTotal} questions correct. A new challenge comes tomorrow.
               </p>
             )}
+            {error && <p role="alert" className="text-xs text-[#ffb3aa]">{error}</p>}
             {questions.length > 0 && !result && (
               <div className="space-y-4 border-t border-[var(--line)] pt-4">
                 {questions.map((question, index) => (
@@ -167,8 +192,8 @@ export function DailyAndMistakes() {
                     </div>
                   </fieldset>
                 ))}
-                <button type="button" onClick={finishDaily} disabled={Object.keys(answers).length === 0} className="rounded-lg bg-brand px-4 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">
-                  Finish today&apos;s challenge
+                <button type="button" onClick={() => void finishDaily()} disabled={Object.keys(answers).length < questions.length} className="rounded-lg bg-brand px-4 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">
+                  Finish today&apos;s challenge ({Object.keys(answers).length}/{questions.length} answered)
                 </button>
               </div>
             )}
