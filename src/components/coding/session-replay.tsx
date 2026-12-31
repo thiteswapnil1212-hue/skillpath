@@ -80,7 +80,7 @@ export function SessionReplay({ events, onStartNewAttempt, initialTimestamp }: S
       <label htmlFor="timeline-scrubber" className="mt-5 block text-xs font-bold text-ink">Replay position</label>
       <div className="relative mt-3 h-6">
         <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white/15" aria-hidden="true" />
-        {events.slice(-50).map((event, offset) => { const index = events.length - Math.min(50, events.length) + offset; return <motion.button key={event.id} type="button" aria-label={`Jump to ${event.kind} event ${index + 1}`} onClick={() => setSelectedIndex(index)} className={`absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#12171a] ${event.kind === "run" ? "bg-brand" : event.kind === "submit" ? "bg-[#67c9a2]" : event.kind === "focus-change" ? "bg-[#d66a5d]" : "bg-white/40"} ${index === activeIndex ? "ring-2 ring-brand/40" : ""}`} style={{ left: `${events.length === 1 ? 0 : (index / (events.length - 1)) * 100}%` }} />; })}
+        {events.slice(-50).map((event, offset) => { const index = events.length - Math.min(50, events.length) + offset; return <motion.button key={event.id} type="button" tabIndex={-1} aria-hidden="true" onClick={() => setSelectedIndex(index)} className={`absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#12171a] ${event.kind === "run" ? "bg-brand" : event.kind === "submit" ? "bg-[#67c9a2]" : event.kind === "focus-change" ? "bg-[#d66a5d]" : "bg-white/40"} ${index === activeIndex ? "ring-2 ring-brand/40" : ""}`} style={{ left: `${events.length === 1 ? 0 : (index / (events.length - 1)) * 100}%` }} />; })}
       </div>
       <input
         id="timeline-scrubber"
@@ -90,13 +90,14 @@ export function SessionReplay({ events, onStartNewAttempt, initialTimestamp }: S
         max={events.length - 1}
         value={activeIndex}
         onChange={(event) => setSelectedIndex(Number(event.target.value))}
-        className="sr-only"
+        className="mt-1 w-full accent-[#e8b96a] focus:outline-none focus:ring-2 focus:ring-brand/70"
       />
       {selectedEvent && <p className="mt-2 text-xs text-muted"><time dateTime={selectedEvent.occurredAt}>{formatTimestamp(selectedEvent.occurredAt)}</time> · {eventDescription(selectedEvent)}</p>}
       <ol className="mt-4 max-h-56 space-y-1.5 overflow-auto">
         {events.slice(-50).map((event, offset) => { const index = events.length - Math.min(50, events.length) + offset; return <li key={event.id}>
           <button
             type="button"
+            tabIndex={index === activeIndex ? 0 : -1}
             aria-current={index === activeIndex ? "step" : undefined}
             onClick={() => setSelectedIndex(index)}
             className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-xs ${index === activeIndex ? "bg-brand-soft text-ink" : "text-muted hover:bg-[var(--panel-raised)]"}`}
