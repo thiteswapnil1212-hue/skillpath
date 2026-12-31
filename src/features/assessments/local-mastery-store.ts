@@ -16,13 +16,27 @@ export const DEMO_SAMPLE_MASTERY: ConceptMastery[] = [
   { conceptId: "array-iteration", probability: 0.3, updatedAt: "2026-12-09T00:00:00.000Z" },
 ];
 
+/** True for one exact demo-sample item (concept + probability + timestamp). */
+export function isDemoSampleItem(item: ConceptMastery): boolean {
+  return DEMO_SAMPLE_MASTERY.some((sample) =>
+    item.conceptId === sample.conceptId
+    && item.probability === sample.probability
+    && item.updatedAt === sample.updatedAt);
+}
+
 /** True only for the exact untouched demo sample above. */
 export function isDemoSampleMastery(mastery: readonly ConceptMastery[]): boolean {
-  return mastery.length === DEMO_SAMPLE_MASTERY.length
-    && DEMO_SAMPLE_MASTERY.every((sample) => mastery.some((item) =>
-      item.conceptId === sample.conceptId
-      && item.probability === sample.probability
-      && item.updatedAt === sample.updatedAt));
+  return mastery.length === DEMO_SAMPLE_MASTERY.length && mastery.every(isDemoSampleItem);
+}
+
+/**
+ * Sample items are stripped whenever they appear, even after real
+ * progress exists: completing one mission must not convert the whole
+ * sample set into "real" mastery. A genuinely earned item with the same
+ * concept but a different probability/timestamp is untouched.
+ */
+export function withoutDemoSample(mastery: readonly ConceptMastery[]): ConceptMastery[] {
+  return mastery.filter((item) => !isDemoSampleItem(item));
 }
 
 export interface LocalMasteryRecord {
@@ -87,7 +101,7 @@ export function localStorageKeysWithPrefix(prefix: string): string[] {
  *  completions/viva union, latest assessment wins. Demo sample excluded. */
 export function mergeLocalMasteryRecords(a: LocalMasteryRecord, b: LocalMasteryRecord): LocalMasteryRecord {
   const byConcept = new Map<string, ConceptMastery>();
-  for (const item of [...a.mastery, ...b.mastery]) {
+  for (const item of withoutDemoSample([...a.mastery, ...b.mastery])) {
     const current = byConcept.get(item.conceptId);
     if (!current || (item.updatedAt ?? "") >= (current.updatedAt ?? "")) byConcept.set(item.conceptId, item);
   }
@@ -161,17 +175,14 @@ function parseLocalMasteryRecord(raw: string | null): LocalMasteryRecord {
 /** Reads only this identity's record — never another account's. */
 export function readLocalMasteryRecord(learnerId: string): LocalMasteryRecord {
   const record = parseLocalMasteryRecord(window.localStorage.getItem(storageKey(learnerId)));
-  if (isDemoSampleMastery(record.mastery) && !record.assessmentResult && !(record.completedMissions?.length)) {
-    return { ...record, mastery: [] };
-  }
-  return record;
+  return { ...record, mastery: withoutDemoSample(record.mastery) };
 }
 
 export function writeLocalMasteryRecord(learnerId: string, record: LocalMasteryRecord): void {
   if (!record.mastery.every(isConceptMastery)) throw new TypeError("Invalid browser mastery values.");
   if (record.vivaAttempts?.some((attempt) => typeof attempt !== "string")) throw new TypeError("Invalid browser viva attempt records.");
   if (record.completedMissions?.some((mission) => typeof mission !== "string")) throw new TypeError("Invalid browser completed-mission records.");
-  window.localStorage.setItem(storageKey(learnerId), JSON.stringify(record));
+  window.localStorage.setItem(storageKey(learnerId), JSON.stringify({ ...record, mastery: withoutDemoSample(record.mastery) }));
 }
 
 export function localVivaAttemptKey(learnerId: string, missionId: string): string {
