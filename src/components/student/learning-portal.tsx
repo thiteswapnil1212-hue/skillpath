@@ -40,7 +40,7 @@ type StudentProgress = {
 
 type Phase = "overview" | "diagnostic" | "explanation" | "practice" | "complete";
 
-type StudentClass = { id: string; name: string; inviteCode: string; createdAt: string };
+type StudentClass = { id: string; name: string; createdAt: string };
 
 /** Same streak source as daily card/parent report: canonical local activity. */
 function localStreakDays(serverStreak?: number): number {
@@ -122,6 +122,7 @@ export function LearningPortal() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [myClasses, setMyClasses] = useState<StudentClass[]>([]);
+  const [classesLoading, setClassesLoading] = useState(true);
   const [inviteCode, setInviteCode] = useState("");
   const [classMessage, setClassMessage] = useState("");
   const [classError, setClassError] = useState("");
@@ -188,6 +189,8 @@ export function LearningPortal() {
         if (active) setMyClasses(classData.classes);
       } catch {
         // Demo mode or Neon not configured — classes stay hidden.
+      } finally {
+        if (active) setClassesLoading(false);
       }
     };
     void loadClasses();
@@ -350,7 +353,7 @@ export function LearningPortal() {
       </div>}
 
       {(phase === "diagnostic" || phase === "practice") && activeAssignment && <div className="mt-5 space-y-5">
-        <div><p className="text-[10px] font-bold uppercase tracking-[.13em] text-brand">{phase === "diagnostic" ? "Starting diagnostic" : "Follow-up practice"}</p><p className="mt-1 text-xs text-muted">{activeAssignment.questions.length} teacher-authored questions</p></div>
+        <div><p className="text-[10px] font-bold uppercase tracking-[.13em] text-brand">{phase === "diagnostic" ? "Starting diagnostic" : "Follow-up practice"}</p><p className="mt-1 text-xs text-muted">{activeAssignment.questions.length} questions in this set</p></div>
         {activeAssignment.questions.map((question, index) => <fieldset key={question.id} className="border-t border-[var(--line)] pt-4 text-sm font-semibold leading-6 text-ink"><legend>{index + 1}. {question.prompt}</legend>{question.options?.length ? <div className="mt-2 grid gap-2">{question.options.map((option) => <label key={option} className="flex items-center gap-2 border border-white/10 px-3 py-2 text-xs font-normal text-white/75 hover:border-brand"><input type="radio" name={`${activeAssignment.id}-${question.id}`} value={option} checked={answers[question.id] === option} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} />{option}</label>)}</div> : <input aria-label={`Your answer to question ${index + 1}`} value={answers[question.id] ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} className="mt-2 w-full border border-[var(--line)] bg-[#0b0d0f] px-3 py-3 text-sm font-normal text-ink outline-none focus:border-brand" />}</fieldset>)}
         <button type="button" onClick={() => void submitAssignment()} disabled={pending} className="inline-flex items-center gap-2 bg-brand px-4 py-3 text-sm font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">{pending ? <Clock3 size={15} className="animate-spin" /> : <Send size={15} />} {pending ? "Scoring and saving…" : "Submit answers"}</button>
       </div>}
@@ -380,12 +383,12 @@ export function LearningPortal() {
         <p className="mt-1 text-xs text-muted">Join a class with the invite code from your teacher.</p>
         <form onSubmit={(event) => void joinClass(event)} className="mt-4 flex flex-wrap gap-2">
           <label className="sr-only" htmlFor="invite-code">Invite code</label>
-          <input id="invite-code" value={inviteCode} onChange={(event) => setInviteCode(event.target.value.toUpperCase())} maxLength={16} placeholder="e.g. K7Q2-M9XD" className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[#0b0d0f] px-3 py-2.5 font-mono text-sm text-ink outline-none focus:border-brand" />
+          <input id="invite-code" value={inviteCode} onChange={(event) => setInviteCode(event.target.value.toUpperCase())} maxLength={20} placeholder="e.g. K7Q2-M9XD-4F8H" className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[#0b0d0f] px-3 py-2.5 font-mono text-sm text-ink outline-none focus:border-brand" />
           <button type="submit" disabled={joining || !inviteCode.trim()} className="rounded-lg bg-brand px-4 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Join class</button>
         </form>
         {classMessage && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{classMessage}</p>}
         {classError && <p role="alert" className="mt-3 text-xs leading-5 text-[#ffb3aa]">{classError}</p>}
-        {myClasses.length === 0 ? <p className="mt-4 text-sm text-muted">You have not joined a class yet. Ask your teacher for an invite code and enter it above — or keep learning solo in the <Link href="/arena" className="font-bold text-brand underline underline-offset-4">arena</Link>.</p> : <ul className="mt-4 space-y-2">{myClasses.map((item) => <li key={item.id} className="flex justify-between gap-3 border-t border-[var(--line)] pt-2 text-xs"><span className="text-ink">{item.name}</span><span className="font-mono text-muted">{item.inviteCode}</span></li>)}</ul>}
+        {classesLoading ? <p role="status" className="mt-4 text-sm text-muted">Loading your classes…</p> : myClasses.length === 0 ? <p className="mt-4 text-sm text-muted">You have not joined a class yet. Ask your teacher for an invite code and enter it above — or keep learning solo in the <Link href="/arena" className="font-bold text-brand underline underline-offset-4">arena</Link>.</p> : <ul className="mt-4 space-y-2">{myClasses.map((item) => <li key={item.id} className="flex justify-between gap-3 border-t border-[var(--line)] pt-2 text-xs"><span className="text-ink">{item.name}</span><span className="text-muted">Joined {new Date(item.createdAt).toLocaleDateString()}</span></li>)}</ul>}
       </SectionCard>
       <SectionCard>
         <h2 className="text-lg font-bold text-ink">Mastery timeline</h2>
