@@ -14,6 +14,7 @@ type DemoProfileState = { profiles: DemoStudentProfile[] };
 
 const EMPTY_STATE: DemoProfileState = { profiles: [] };
 let writeQueue: Promise<void> = Promise.resolve();
+let memoryState: { path: string; state: DemoProfileState } | null = null;
 
 function getStatePath(): string {
   return process.env.STUDENT_DEMO_PROFILES_PATH
@@ -27,22 +28,28 @@ export function normalizeStudentEmail(email: string): string {
 
 async function readState(): Promise<DemoProfileState> {
   assertLocalPersistenceAllowed("Student profiles", true);
+  if (memoryState && memoryState.path === getStatePath()) return { profiles: [...memoryState.state.profiles] };
   try {
     const value: unknown = JSON.parse(await readFile(getStatePath(), "utf8"));
     if (!value || typeof value !== "object" || !Array.isArray((value as { profiles?: unknown }).profiles)) return EMPTY_STATE;
     return { profiles: (value as { profiles: DemoStudentProfile[] }).profiles };
   } catch (error) {
-    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return EMPTY_STATE;
+    if (error && typeof error === "object" && "code" in error && ["ENOENT", "EROFS", "EACCES", "EPERM"].includes(String(error.code))) return EMPTY_STATE;
     throw error;
   }
 }
 
 async function writeState(state: DemoProfileState): Promise<void> {
-  const statePath = getStatePath();
-  await mkdir(path.dirname(statePath), { recursive: true });
-  const temporaryPath = `${statePath}.${randomUUID()}.tmp`;
-  await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-  await rename(temporaryPath, statePath);
+  memoryState = { path: getStatePath(), state: { profiles: [...state.profiles] } };
+  try {
+    const statePath = getStatePath();
+    await mkdir(path.dirname(statePath), { recursive: true });
+    const temporaryPath = `${statePath}.${randomUUID()}.tmp`;
+    await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
+    await rename(temporaryPath, statePath);
+  } catch {
+    // Read-only filesystem (serverless): in-memory mirror is the store.
+  }
 }
 
 async function withWriteLock<T>(operation: () => Promise<T>): Promise<T> {
