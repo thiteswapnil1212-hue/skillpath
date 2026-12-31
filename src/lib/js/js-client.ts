@@ -18,6 +18,10 @@ type PendingRun = {
 };
 
 let worker: Worker | null = null;
+// Runs are serialized: dispose-on-response on a shared worker meant a
+// second concurrent run could be terminated by the first run's response
+// or timeout and hang forever.
+let runQueue: Promise<unknown> = Promise.resolve();
 let status: JavaScriptStatus = "idle";
 let nextRequestId = 1;
 const pendingRuns = new Map<number, PendingRun>();
@@ -64,6 +68,12 @@ export function getJavaScriptStatus(): JavaScriptStatus {
 }
 
 export function runJavaScript(code: string, timeoutMs = 12_000, stdin = ""): Promise<{ output: string } | { error: string }> {
+  const result = runQueue.then(() => runJavaScriptOnce(code, timeoutMs, stdin));
+  runQueue = result.catch(() => undefined);
+  return result;
+}
+
+function runJavaScriptOnce(code: string, timeoutMs = 12_000, stdin = ""): Promise<{ output: string } | { error: string }> {
   return new Promise((resolve) => {
     let activeWorker: Worker;
     try {
