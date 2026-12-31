@@ -1,4 +1,4 @@
-import { dbQuery, isNeonConfigured } from "@/lib/neon/server";
+import { dbQuery, isNeonConfigured, toIsoTimestamp } from "@/lib/neon/server";
 import { getLearnerMastery } from "@/features/assessments/mastery-store";
 import { listLearnerAttempts, listPublishedAssignments } from "@/features/teacher-portal/server-store";
 import { listDemoStudentEvents } from "@/features/student-portal/events";
@@ -28,7 +28,7 @@ export async function GET(): Promise<Response> {
         `insert into public.student_profiles (id, email, last_activity_at)
          values ($1, $2, now())
          on conflict (id) do update
-           set email = excluded.email, last_activity_at = excluded.last_activity_at`,
+           set last_activity_at = excluded.last_activity_at`,
         [session.id, session.email],
       );
       const data = await dbQuery<Record<string, unknown>>(
@@ -39,7 +39,7 @@ export async function GET(): Promise<Response> {
          limit 100`,
         [session.id],
       );
-      events = (data ?? []).map((event) => ({ id: String(event.id), learnerId: String(event.learner_id), assignmentId: event.quiz_set_id ? String(event.quiz_set_id) : undefined, topicId: event.topic_id ? String(event.topic_id) : undefined, type: event.event_type as typeof events[number]["type"], conceptId: typeof event.concept_id === "string" ? event.concept_id : undefined, occurredAt: String(event.occurred_at), metadata: event.metadata as Record<string, string | number | boolean> }));
+      events = (data ?? []).map((event) => ({ id: String(event.id), learnerId: String(event.learner_id), assignmentId: event.quiz_set_id ? String(event.quiz_set_id) : undefined, topicId: event.topic_id ? String(event.topic_id) : undefined, type: event.event_type as typeof events[number]["type"], conceptId: typeof event.concept_id === "string" ? event.concept_id : undefined, occurredAt: toIsoTimestamp(event.occurred_at) ?? "", metadata: event.metadata as Record<string, string | number | boolean> }));
       lastActivityAt = events[0]?.occurredAt ?? attempts[0]?.submittedAt ?? null;
     }
 
@@ -107,7 +107,8 @@ export async function GET(): Promise<Response> {
           if (snapshots) {
             const byDay = new Map<string, Record<string, number>>();
             for (const snapshot of snapshots) {
-              const day = String(snapshot.recorded_at).slice(0, 10);
+              const day = (toIsoTimestamp(snapshot.recorded_at) ?? "").slice(0, 10);
+              if (!day) continue;
               const dayMastery = byDay.get(day) ?? {};
               dayMastery[String(snapshot.concept_id)] = Number(snapshot.probability);
               byDay.set(day, dayMastery);
