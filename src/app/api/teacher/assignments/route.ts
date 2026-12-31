@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { apiFailure, apiSuccess } from "@/types/api";
 import { generatedQuestionListSchema, learningStageSchema, questionStatusSchema, visualExplanationSchema, type TeacherQuizSet } from "@/features/teacher-portal/contracts";
-import { listTeacherAssignments, saveAssignment } from "@/features/teacher-portal/server-store";
+import { listTeacherAssignments, OwnershipError, saveAssignment } from "@/features/teacher-portal/server-store";
 import { getTeacherSession } from "@/lib/auth/teacher-session";
 import { persistenceErrorDetails } from "@/lib/persistence";
 
@@ -39,7 +39,7 @@ export async function POST(request: Request): Promise<Response> {
   try { body = await request.json(); } catch { return Response.json(apiFailure("INVALID_JSON", "Request body must be valid JSON."), { status: 400 }); }
   const parsed = assignmentSchema.safeParse(body);
   if (!parsed.success) return Response.json(apiFailure("INVALID_ASSIGNMENT", "Assignment and every question must pass validation."), { status: 400 });
-  if (parsed.data.status === "published" && parsed.data.questions.some((question) => question.reviewStatus !== "reviewed" && question.reviewStatus !== "published" || question.generationStatus !== "grounded")) {
+  if (parsed.data.status === "published" && parsed.data.questions.some((question) => question.reviewStatus !== "reviewed" && question.reviewStatus !== "published")) {
     return Response.json(apiFailure("REVIEW_REQUIRED", "Check every question before publishing. Questions needing review cannot be published."), { status: 409 });
   }
   try {
@@ -61,10 +61,11 @@ export async function POST(request: Request): Promise<Response> {
       createdAt: existing?.createdAt ?? now,
       publishedAt: parsed.data.status === "published" ? existing?.publishedAt ?? now : undefined,
     };
-    await saveAssignment(assignment);
-    return Response.json(apiSuccess(assignment));
+    const storage = await saveAssignment(assignment);
+    return Response.json(apiSuccess({ ...assignment, storage }));
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHENTICATED") return Response.json(apiFailure("TEACHER_AUTH_REQUIRED", "Teacher access is required."), { status: 401 });
+    if (error instanceof OwnershipError) return Response.json(apiFailure(error.code, error.message), { status: 403 });
     const failure = persistenceErrorDetails(error, "ASSIGNMENT_SAVE_FAILED", error instanceof Error ? error.message : "Assignment could not be saved.");
     return Response.json(apiFailure(failure.code, failure.message), { status: failure.status });
   }
