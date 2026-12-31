@@ -164,7 +164,10 @@ function objectStream(bytes: Buffer, object: PdfObject): Buffer {
   const raw = bytes.subarray(streamStart, streamEnd);
   const dictionary = object.body.slice(0, streamMatch.index);
   if (/\/Filter\s*\/FlateDecode\b/.test(dictionary)) {
-    try { return inflateSync(raw); } catch { throw new PdfExtractionError("PDF_MALFORMED", "The PDF content stream could not be decompressed."); }
+    try {
+      // Zip-bomb guard: cap decompressed stream size (8 MiB per stream).
+      return inflateSync(raw, { maxOutputLength: 8 * 1024 * 1024 });
+    } catch { throw new PdfExtractionError("PDF_MALFORMED", "The PDF content stream could not be decompressed."); }
   }
   if (/\/Filter\b/.test(dictionary)) throw new PdfExtractionError("PDF_UNSUPPORTED_FILTER", "This PDF uses an unsupported compression filter.");
   return raw;
@@ -181,8 +184,37 @@ export function extractPdfPages(bytes: Uint8Array): PdfPageText[] {
   if (!source.startsWith("%PDF-")) throw new PdfExtractionError("PDF_MALFORMED", "The uploaded file is not a valid PDF.");
   if (/\/Encrypt\b/.test(source)) throw new PdfExtractionError("PDF_ENCRYPTED", "The PDF is encrypted or password-protected.");
   const objects = parseObjects(sourceBytes);
-  const pages = [...objects.values()].filter((object) => /\/Type\s*\/Page(?:\s|\/|$)/.test(object.body));
+  if (objects.size > 5_000) throw new PdfExtractionError("PDF_MALFORMED", "The PDF has too many objects to read safely.");
+  const pageObjects = new Map(
+    [...objects.entries()].filter(([, object]) => /\/Type\s*\/Page(?:\s|\/|$)/.test(object.body)),
+  );
+  // Page order comes from the /Pages tree (/Kids), not object-number
+  // order in the file, which producers may scramble.
+  const orderedIds: number[] = [];
+  const visited = new Set<number>();
+  const walkKids = (body: string, depth: number) => {
+    if (depth > 10) return;
+    const kids = /\/Kids\s*\[([\s\S]*?)\]/.exec(body);
+    if (!kids) return;
+    for (const ref of kids[1].matchAll(/(\d+)\s+\d+\s+R/g)) {
+      const id = Number(ref[1]);
+      if (visited.has(id)) continue;
+      visited.add(id);
+      if (pageObjects.has(id)) orderedIds.push(id);
+      else {
+        const child = objects.get(id);
+        if (child) walkKids(child.body, depth + 1);
+      }
+    }
+  };
+  for (const object of objects.values()) {
+    if (/\/Type\s*\/Pages\b/.test(object.body)) walkKids(object.body, 0);
+  }
+  const pages = orderedIds.length > 0
+    ? orderedIds.map((id) => pageObjects.get(id)!).filter(Boolean)
+    : [...pageObjects.values()];
   if (pages.length === 0) throw new PdfExtractionError("PDF_MALFORMED", "The PDF has no readable pages.");
+  if (pages.length > 500) throw new PdfExtractionError("PDF_MALFORMED", "The PDF has too many pages to read safely.");
   return pages.map((page, index) => {
     const text = contentReferences(page.body).map((reference) => extractTextFromStream(objectStream(sourceBytes, objects.get(reference) ?? { body: "", bodyStart: 0 }))).join("\n").trim();
     return { page: index + 1, text };
