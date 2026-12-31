@@ -36,7 +36,9 @@ export async function GET(request: Request): Promise<Response> {
     const [allRecords, assignments] = await Promise.all([listTeacherLearningRecords(ownerId), listTeacherAssignments(ownerId)]);
     const records = memberStudentIds ? allRecords.filter((record) => memberStudentIds.has(record.student.id)) : allRecords;
     const assignmentById = new Map(assignments.map((assignment) => [assignment.id, assignment]));
-    const students = records.map(({ student, attempts, events }) => {
+    const boundedRecords = records.slice(0, 200);
+    const students = boundedRecords.map(({ student, attempts: allAttempts, events }) => {
+      const attempts = allAttempts.slice(0, 50);
       const conceptCounts = new Map<string, number>();
       for (const attempt of attempts) for (const response of attempt.responses) {
         if (!response.correct) {
@@ -47,8 +49,9 @@ export async function GET(request: Request): Promise<Response> {
       const weakConcepts = [...conceptCounts.entries()].map(([conceptId, incorrectResponses]) => ({ conceptId, incorrectResponses })).sort((left, right) => right.incorrectResponses - left.incorrectResponses);
       const diagnostic = attempts.filter((attempt) => attempt.learningStage !== "practice");
       const practice = attempts.filter((attempt) => attempt.learningStage === "practice");
-      const diagnosticAverage = diagnostic.length ? Math.round(diagnostic.reduce((total, attempt) => total + attempt.score / attempt.total, 0) / diagnostic.length * 100) : null;
-      const practiceAverage = practice.length ? Math.round(practice.reduce((total, attempt) => total + attempt.score / attempt.total, 0) / practice.length * 100) : null;
+      const ratio = (attempt: { score: number; total: number }) => attempt.total > 0 && Number.isFinite(attempt.score) ? attempt.score / attempt.total : 0;
+      const diagnosticAverage = diagnostic.length ? Math.round(diagnostic.reduce((total, attempt) => total + ratio(attempt), 0) / diagnostic.length * 100) : null;
+      const practiceAverage = practice.length ? Math.round(practice.reduce((total, attempt) => total + ratio(attempt), 0) / practice.length * 100) : null;
       const completedTopicIds = new Set(practice.filter((attempt) => attempt.total > 0 && attempt.score / attempt.total >= LEARNING_CONFIG.masteryThreshold).map((attempt) => assignmentById.get(attempt.assignmentId)?.topicId).filter((id): id is string => Boolean(id)));
       const lastActivityAt = student.lastActivityAt;
       return {
@@ -57,7 +60,7 @@ export async function GET(request: Request): Promise<Response> {
         diagnosticAverage,
         practiceAverage,
         completedTopics: completedTopicIds.size,
-        weakConcepts,
+        weakConcepts: weakConcepts.slice(0, 10),
         needsHelp: (diagnosticAverage !== null && diagnosticAverage < 60) || weakConcepts.some((concept) => concept.incorrectResponses >= 2),
         events: events.slice(0, 12).map((event) => ({ id: event.id, type: event.type, topicId: event.topicId, assignmentId: event.assignmentId, conceptId: event.conceptId ?? null, occurredAt: event.occurredAt })),
         attempts: attempts.map((attempt) => ({
@@ -83,9 +86,9 @@ export async function GET(request: Request): Promise<Response> {
         })),
       };
     });
-    const diagnosticAttempts = records.flatMap((record) => record.attempts.filter((attempt) => attempt.learningStage !== "practice"));
-    const practiceAttempts = records.flatMap((record) => record.attempts.filter((attempt) => attempt.learningStage === "practice"));
-    const average = (items: typeof diagnosticAttempts) => items.length ? Math.round(items.reduce((total, item) => total + item.score / item.total, 0) / items.length * 100) : null;
+    const diagnosticAttempts = boundedRecords.flatMap((record) => record.attempts.filter((attempt) => attempt.learningStage !== "practice"));
+    const practiceAttempts = boundedRecords.flatMap((record) => record.attempts.filter((attempt) => attempt.learningStage === "practice"));
+    const average = (items: typeof diagnosticAttempts) => items.length ? Math.round(items.reduce((total, item) => total + (item.total > 0 && Number.isFinite(item.score) ? item.score / item.total : 0), 0) / items.length * 100) : null;
     return Response.json(apiSuccess({
       classes: teacherClasses.map((item) => ({ id: item.id, name: item.name, inviteCode: item.inviteCode })),
       classId,
