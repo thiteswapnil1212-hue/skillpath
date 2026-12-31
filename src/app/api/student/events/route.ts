@@ -5,13 +5,18 @@ import { getStudentSession } from "@/lib/auth/student-session";
 import { dbQuery, isNeonConfigured } from "@/lib/neon/server";
 import { apiFailure, apiSuccess } from "@/types/api";
 import { persistenceErrorDetails } from "@/lib/persistence";
+import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
+import { crossOriginResponse, isSameOriginRequest } from "@/lib/request-origin";
+import { toIsoTimestamp } from "@/lib/neon/server";
+import { LEARNING_MISSIONS, CONCEPT_TITLES } from "@/data/learning";
+import { listLearnerAttempts } from "@/features/teacher-portal/server-store";
 
 const eventSchema = z.object({
-  assignmentId: z.string().min(1).optional(),
+  assignmentId: z.string().uuid().optional(),
   topicId: z.string().uuid().optional(),
   type: z.enum(["topic_opened", "diagnostic_completed", "explanation_viewed", "concept_revisited", "practice_completed", "topic_completed", "mission_started", "mission_submitted", "viva_completed"]),
-  conceptId: z.string().max(120).optional(),
-  metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+  conceptId: z.string().max(60).optional(),
+  metadata: z.record(z.string().max(40), z.union([z.string().max(200), z.number(), z.boolean()])).optional(),
 }).strict().superRefine((event, context) => {
   if (event.type.startsWith("mission_") || event.type === "viva_completed") {
     if (typeof event.metadata?.missionId !== "string" || event.metadata.missionId.length === 0) {
@@ -25,6 +30,9 @@ const eventSchema = z.object({
 });
 
 export async function POST(request: Request): Promise<Response> {
+  if (!isSameOriginRequest(request)) return crossOriginResponse();
+  const limit = checkRateLimit(rateLimitKey(request, "student-event"), 60, 60_000);
+  if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds);
   const session = await getStudentSession();
   if (!session) return Response.json(apiFailure("STUDENT_AUTH_REQUIRED", "Sign in as a student before recording learning activity."), { status: 401 });
 
@@ -34,6 +42,25 @@ export async function POST(request: Request): Promise<Response> {
   }
   const parsed = eventSchema.safeParse(body);
   if (!parsed.success) return Response.json(apiFailure("INVALID_EVENT", "The learning activity was not valid."), { status: 400 });
+  if (parsed.data.conceptId && !(parsed.data.conceptId in CONCEPT_TITLES)) {
+    return Response.json(apiFailure("INVALID_EVENT", "Unknown concept."), { status: 400 });
+  }
+  if (parsed.data.metadata && Object.keys(parsed.data.metadata).length > 10) {
+    return Response.json(apiFailure("INVALID_EVENT", "Too much event metadata."), { status: 400 });
+  }
+  const missionId = parsed.data.metadata?.missionId;
+  if ((parsed.data.type.startsWith("mission_") || parsed.data.type === "viva_completed")
+    && (typeof missionId !== "string" || !LEARNING_MISSIONS.some((mission) => mission.id === missionId))) {
+    return Response.json(apiFailure("INVALID_EVENT", "Unknown mission."), { status: 400 });
+  }
+  // Completion events are evidence, not claims: diagnostic/practice/topic
+  // completion requires a real recorded attempt on that assignment.
+  if (["diagnostic_completed", "practice_completed", "topic_completed"].includes(parsed.data.type)) {
+    const attempts = await listLearnerAttempts(session.id, session.mode === "demo");
+    if (!attempts.some((attempt) => attempt.assignmentId === parsed.data.assignmentId)) {
+      return Response.json(apiFailure("EVENT_NOT_EARNED", "Complete the assignment before recording it as done."), { status: 409 });
+    }
+  }
 
   try {
     // Mission and viva events are not tied to a published assignment, so they
@@ -46,7 +73,7 @@ export async function POST(request: Request): Promise<Response> {
       if (!assignment) return Response.json(apiFailure("TOPIC_UNAVAILABLE", "This published topic is no longer available."), { status: 404 });
     }
 
-    const event = { learnerId: session.id, assignmentId: assignment?.id ?? parsed.data.assignmentId, topicId: assignment?.topicId ?? parsed.data.topicId, type: parsed.data.type, conceptId: parsed.data.conceptId, metadata: parsed.data.metadata };
+    const event = { learnerId: session.id, assignmentId: assignment?.id, topicId: assignment?.topicId, type: parsed.data.type, conceptId: parsed.data.conceptId, metadata: parsed.data.metadata };
     if (session.mode === "demo") {
       const stored = await saveDemoStudentEvent(event);
       return Response.json(apiSuccess({ id: stored.id, occurredAt: stored.occurredAt }));
@@ -60,15 +87,15 @@ export async function POST(request: Request): Promise<Response> {
        returning id, occurred_at`,
       [
         crypto.randomUUID(), session.id,
-        assignment?.id ?? parsed.data.assignmentId ?? null,
-        assignment?.topicId ?? parsed.data.topicId ?? null,
+        assignment?.id ?? null,
+        assignment?.topicId ?? null,
         parsed.data.type, parsed.data.conceptId ?? null,
         JSON.stringify(parsed.data.metadata ?? {}),
       ],
     );
     const row = rows?.[0];
     if (!row) throw new Error("Could not save learning event.");
-    return Response.json(apiSuccess({ id: String(row.id), occurredAt: String(row.occurred_at) }));
+    return Response.json(apiSuccess({ id: String(row.id), occurredAt: toIsoTimestamp(row.occurred_at) ?? new Date().toISOString() }));
   } catch (error) {
     const failure = persistenceErrorDetails(error, "LEARNING_EVENT_SAVE_FAILED", error instanceof Error ? error.message : "Learning activity could not be saved.");
     return Response.json(apiFailure(failure.code, failure.message), { status: failure.status });
