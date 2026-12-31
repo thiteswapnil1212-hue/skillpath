@@ -387,7 +387,12 @@ function pythonCasesLiteral(tests: MissionHiddenTests): string {
   return JSON.stringify(tests.cases).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }
 
-export function buildMissionHarness(missionId: string, language: CodeExecutionRequest["language"]): string {
+// Browser practice grading (not an exam): a per-submit nonce in the
+// result marker stops submitted code printing a forged result line
+// without knowing the nonce. Cases ship in the bundle by design for
+// offline practice; no credential or payment depends on this result.
+export function buildMissionHarness(missionId: string, language: CodeExecutionRequest["language"], nonce = ""): string {
+  const marker = MISSION_HIDDEN_TEST_RESULT_MARKER + nonce;
   const tests = getMissionHiddenTests(missionId);
   if (!tests) throw new TypeError(`No hidden tests are defined for mission "${missionId}".`);
   const fn = tests.functionName[language];
@@ -405,7 +410,7 @@ for __case in __skillpath_cases:
         __skillpath_results.append({"caseId": __case["caseId"], "passed": __passed})
     except Exception as __exc:
         __skillpath_results.append({"caseId": __case["caseId"], "passed": False, "error": (type(__exc).__name__ + ": " + str(__exc))[:300]})
-print("${MISSION_HIDDEN_TEST_RESULT_MARKER}" + json.dumps(__skillpath_results, separators=(",", ":")))
+print("${marker}" + json.dumps(__skillpath_results, separators=(",", ":")))
 `;
   }
 
@@ -426,7 +431,7 @@ const __skillpathResults = __skillpathCases.map(({ caseId, args, expected }) => 
     return { caseId, passed: false, error: (name + ": " + message).slice(0, 300) };
   }
 });
-console.log("${MISSION_HIDDEN_TEST_RESULT_MARKER}" + JSON.stringify(__skillpathResults));
+console.log("${marker}" + JSON.stringify(__skillpathResults));
 `;
 }
 
@@ -454,18 +459,19 @@ export function redactHiddenValues(error: string, testCase: MissionHiddenTestCas
   return redacted;
 }
 
-export function parseMissionTestOutput(output: string, missionId: string): MissionTestResult | null {
+export function parseMissionTestOutput(output: string, missionId: string, nonce = ""): MissionTestResult | null {
+  const marker = MISSION_HIDDEN_TEST_RESULT_MARKER + nonce;
   const tests = getMissionHiddenTests(missionId);
   if (!tests) return null;
   const resultLine = output
     .split(/\r?\n/)
     .reverse()
-    .find((line) => line.includes(MISSION_HIDDEN_TEST_RESULT_MARKER));
+    .find((line) => line.includes(marker));
   if (!resultLine) return null;
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(resultLine.slice(resultLine.indexOf(MISSION_HIDDEN_TEST_RESULT_MARKER) + MISSION_HIDDEN_TEST_RESULT_MARKER.length)) as unknown;
+    parsed = JSON.parse(resultLine.slice(resultLine.indexOf(marker) + marker.length)) as unknown;
   } catch {
     return null;
   }
