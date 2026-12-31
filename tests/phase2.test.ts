@@ -36,8 +36,9 @@ describe("invite codes", () => {
   });
 
   it("generates codes that pass validation, deterministically with a fixed random source", () => {
-    expect(generateInviteCode(() => 0)).toBe("AAAA-AAAA");
-    expect(generateInviteCode(() => 0.999)).toBe("9999-9999");
+    expect(generateInviteCode(() => 0)).toBe("AAAA-AAAA-AAAA");
+    expect(generateInviteCode(() => 0.999)).toBe("9999-9999-9999");
+    expect(isInviteCode("K7Q2-M9XD-4F8H")).toBe(true);
     expect(isInviteCode(generateInviteCode())).toBe(true);
   });
 });
