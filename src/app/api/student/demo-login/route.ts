@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { clearDemoStudentSession, getExistingDemoStudentId, isStudentDemoModeEnabled, setDemoStudentSession } from "@/lib/auth/student-session";
 import { apiFailure, apiSuccess } from "@/types/api";
 import { checkRateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit";
+import { CookieSecretNotConfiguredError } from "@/lib/auth/signed-cookie";
 
 const credentialsSchema = z.object({ email: z.string().trim().min(1).max(254), password: z.string().min(1).max(1024) }).strict();
 
@@ -22,7 +23,14 @@ export async function POST(request: Request): Promise<Response> {
   const parsed = credentialsSchema.safeParse(body);
   if (!parsed.success) return Response.json(apiFailure("INVALID_CREDENTIALS", "Enter any non-empty email or name and password."), { status: 400 });
 
-  await setDemoStudentSession((await getExistingDemoStudentId()) ?? randomUUID());
+  try {
+    await setDemoStudentSession((await getExistingDemoStudentId()) ?? randomUUID());
+  } catch (error) {
+    if (error instanceof CookieSecretNotConfiguredError) {
+      return Response.json(apiFailure(error.code, error.message), { status: 503 });
+    }
+    throw error;
+  }
   return Response.json(apiSuccess({ demoMode: true }));
 }
 
