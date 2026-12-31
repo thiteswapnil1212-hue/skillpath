@@ -125,8 +125,11 @@ export function assignmentDueStatus(dueAt: string | null | undefined, now = new 
 }
 
 export function csvCell(value: string | number | null): string {
-  const text = value === null ? "" : String(value);
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  let text = value === null ? "" : String(value);
+  // Spreadsheet formula injection: a string cell starting with =, +, -,
+  // @, tab or CR executes as a formula when opened in a spreadsheet.
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 /** Students x concepts report. Mastery columns are estimates, labelled so. */
