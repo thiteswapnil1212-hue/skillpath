@@ -136,6 +136,16 @@ export class JDoodleCodeExecutionProvider implements CodeExecutionProvider {
       throw providerError("provider-error");
     }
 
+    // JDoodle reports compile/execution success separately when present;
+    // a failed compile must not be reported as a completed run.
+    if (body.isCompiled === false || body.isExecutionSuccess === false) {
+      return {
+        status: "failed",
+        output: body.output,
+        failureKind: body.isCompiled === false ? "compile-error" : "runtime-error",
+        provider: this.id,
+      };
+    }
     return {
       status: "completed",
       output: body.output,
