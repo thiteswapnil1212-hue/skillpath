@@ -95,10 +95,9 @@ export function LoginForm({ role, roleMismatch = false }: { role: AppRole; roleM
       const payload = await response.json() as ApiResponse<AuthResponse>;
       if (!response.ok) {
         if (!payload.ok && payload.error.code === "AUTH_NOT_CONFIGURED") {
-          await enterDemo();
-          setPassword("");
-          window.location.assign(workspacePaths[role]);
-          return;
+          // Never silently sign someone into the demo when real accounts
+          // are unavailable: say so, and let them choose the demo below.
+          throw new Error("Real accounts are not configured yet, so sign-in is unavailable. You can use the labelled demo below instead.");
         }
         throw new Error(payload.ok ? `${role} sign-in could not be completed.` : payload.error.message);
       }
