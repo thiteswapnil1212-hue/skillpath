@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Eye, ListChecks, RefreshCw } from "lucide-react";
 import { SectionCard } from "@/components/ui/section-card";
 import { CONCEPT_TITLES, conceptTitle } from "@/data/learning";
@@ -32,18 +32,35 @@ export function QuizBuilder() {
   const [topic, setTopic] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [classes, setClasses] = useState<Array<{ id: string; name: string }>>([]);
+  const [classesState, setClassesState] = useState<"loading" | "ready" | "error">("loading");
+  // "" = not chosen yet. Publishing requires an explicit audience so a
+  // failed class fetch can never silently widen a quiz to everyone.
   const [classId, setClassId] = useState("");
+  const [audienceChosen, setAudienceChosen] = useState(false);
+  const savePending = useRef(false);
   const [preview, setPreview] = useState<PreviewQuestion[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [classesError, setClassesError] = useState("");
 
   useEffect(() => {
     let active = true;
     fetch("/api/teacher/classes", { cache: "no-store" })
       .then((response) => response.json() as Promise<ApiResponse<{ classes: Array<{ id: string; name: string }> }>>)
-      .then((payload) => { if (active && payload.ok) setClasses(payload.data.classes); })
-      .catch(() => undefined);
+      .then((payload) => {
+        if (!active) return;
+        if (payload.ok) { setClasses(payload.data.classes); setClassesState("ready"); }
+        else {
+          setClassesState("error");
+          setClassesError("Your classes could not be loaded, so class targeting is unavailable. Publishing requires explicitly choosing Everyone until classes load.");
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setClassesState("error");
+        setClassesError("Your classes could not be loaded, so class targeting is unavailable. Publishing requires explicitly choosing Everyone until classes load.");
+      });
     return () => { active = false; };
   }, []);
 
@@ -75,6 +92,12 @@ export function QuizBuilder() {
   }
 
   async function save(status: "draft" | "published") {
+    if (savePending.current) return;
+    if (status === "published" && !audienceChosen) {
+      setError("Choose who can see this quiz before publishing — a class, or Everyone.");
+      return;
+    }
+    savePending.current = true;
     setBusy(true);
     setError("");
     setMessage("");
@@ -110,14 +133,17 @@ export function QuizBuilder() {
           createdAt: new Date().toISOString(),
         });
       }
-      setMessage(status === "published"
-        ? payload.data.storage === "demo"
+      setMessage(payload.data.storage === "demo"
+        ? status === "published"
+          ? `Demo only: "${payload.data.title}" saved in this demo browser only (${payload.data.questionCount} questions) — students cannot see it until it is published from a real teacher account.`
+          : `Demo only: "${payload.data.title}" saved as a demo draft in this demo browser only (${payload.data.questionCount} questions). Real students will not see it.`
+        : status === "published"
           ? `"${payload.data.title}" published with ${payload.data.questionCount} questions.`
-          : `"${payload.data.title}" published with ${payload.data.questionCount} questions.`
-        : `"${payload.data.title}" saved as a draft with ${payload.data.questionCount} questions. Find it in the assignment studio drafts.`);
+          : `"${payload.data.title}" saved as a draft with ${payload.data.questionCount} questions. Find it in the assignment studio drafts.`);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Quiz could not be saved.");
     } finally {
+      savePending.current = false;
       setBusy(false);
     }
   }
@@ -202,8 +228,9 @@ export function QuizBuilder() {
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="text-xs text-muted">Class
-              <select value={classId} onChange={(event) => setClassId(event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-2.5 text-xs font-semibold text-ink">
-                <option value="">Everyone</option>
+              <select value={audienceChosen ? classId : "__unselected"} onChange={(event) => { setAudienceChosen(true); setClassId(event.target.value === "__everyone" ? "" : event.target.value); }} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-2.5 text-xs font-semibold text-ink">
+                <option value="__unselected" disabled>{classesState === "loading" ? "Loading classes…" : classesState === "error" ? "Classes could not be loaded — choose Everyone explicitly or retry" : "Choose audience"}</option>
+                <option value="__everyone">Everyone</option>
                 {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </label>
@@ -213,13 +240,14 @@ export function QuizBuilder() {
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
             <button type="button" disabled={!canSave} onClick={() => void save("draft")} className="rounded-lg border border-[var(--line)] px-4 py-2.5 text-xs font-semibold text-white/75 hover:border-brand disabled:opacity-50">Save as draft</button>
-            <button type="button" disabled={!canSave || !publishCountValid} onClick={() => void save("published")} className="rounded-lg bg-brand px-4 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Publish quiz</button>
+            <button type="button" disabled={!canSave || !publishCountValid || !audienceChosen} onClick={() => void save("published")} className="rounded-lg bg-brand px-4 py-2.5 text-xs font-bold text-[#171411] hover:bg-brand-dark disabled:opacity-50">Publish quiz</button>
             <button type="button" disabled={busy} onClick={() => void loadPreview()} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs font-semibold text-white/75 hover:border-brand disabled:opacity-50"><RefreshCw size={13} />Shuffle questions</button>
             {!publishCountValid && <p className="text-xs text-muted">Publishing needs {stage === "diagnostic" ? "4–5" : "6–7"} questions for this stage — adjust the count and preview again, or save as a draft.</p>}
           </div>
         </div>
       )}
 
+      {classesError && <p role="alert" className="mt-3 text-xs leading-5 text-[#ffb3aa]">{classesError}</p>}
       {message && <p role="status" className="mt-3 text-xs leading-5 text-[#e8bd64]">{message}</p>}
       {error && <p role="alert" className="mt-3 text-xs leading-5 text-[#ffb3aa]">{error}</p>}
     </SectionCard>
