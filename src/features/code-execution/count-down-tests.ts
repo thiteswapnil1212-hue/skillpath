@@ -24,7 +24,9 @@ export type CountDownExecutionOutcome =
   | { kind: "hidden-tests"; result: CountDownTestResult }
   | Exclude<ExecutionOutcome, { kind: "result" }>;
 
-export function buildCountDownHarness(language: CodeExecutionRequest["language"]): string {
+// Per-submit nonce marker: see mission-tests.ts (browser practice).
+export function buildCountDownHarness(language: CodeExecutionRequest["language"], nonce = ""): string {
+  const marker = RESULT_MARKER + nonce;
   if (language === "python") {
     return `
 import json
@@ -47,7 +49,7 @@ for __case_id, __start, __expected in __skillpath_cases:
         __skillpath_results.append({"caseId": __case_id, "passed": __passed})
     except Exception as __exc:
         __skillpath_results.append({"caseId": __case_id, "passed": False, "error": (type(__exc).__name__ + ": " + str(__exc))[:300]})
-print("${RESULT_MARKER}" + json.dumps(__skillpath_results, separators=(",", ":")))
+print("${marker}" + json.dumps(__skillpath_results, separators=(",", ":")))
 `;
   }
 
@@ -72,7 +74,7 @@ const __skillpathResults = __skillpathCases.map(([caseId, start, expected]) => {
     return { caseId, passed: false, error: (name + ": " + message).slice(0, 300) };
   }
 });
-console.log("${RESULT_MARKER}" + JSON.stringify(__skillpathResults));
+console.log("${marker}" + JSON.stringify(__skillpathResults));
 `;
 }
 
@@ -82,16 +84,17 @@ function outputOf(result: CodeExecutionResult): string | null {
   return null;
 }
 
-export function parseCountDownTestOutput(output: string): CountDownTestResult | null {
+export function parseCountDownTestOutput(output: string, nonce = ""): CountDownTestResult | null {
+  const marker = RESULT_MARKER + nonce;
   const resultLine = output
     .split(/\r?\n/)
     .reverse()
-    .find((line) => line.includes(RESULT_MARKER));
+    .find((line) => line.includes(marker));
   if (!resultLine) return null;
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(resultLine.slice(resultLine.indexOf(RESULT_MARKER) + RESULT_MARKER.length)) as unknown;
+    parsed = JSON.parse(resultLine.slice(resultLine.indexOf(marker) + marker.length)) as unknown;
   } catch {
     return null;
   }
