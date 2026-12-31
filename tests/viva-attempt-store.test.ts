@@ -7,8 +7,10 @@ describe("viva attempt persistence", () => {
   });
 
   it("atomically grants only one local mastery claim per learner and mission", async () => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    // Test runs use the in-memory store: never a real database or .data.
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("NEON_AUTH_BASE_URL", "");
+    vi.stubEnv("NEON_AUTH_COOKIE_SECRET", "");
     const learnerId = crypto.randomUUID();
     const missionId = `test-${crypto.randomUUID()}`;
 
