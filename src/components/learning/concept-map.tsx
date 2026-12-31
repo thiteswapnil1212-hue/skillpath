@@ -92,7 +92,7 @@ export function ConceptMap({ concepts, mastery: serverMastery }: { concepts: rea
         </button>;
       })}
     </div>
-    <svg viewBox="0 0 900 500" className="relative hidden w-full sm:block" role="img" aria-label="Animated concept prerequisite map">
+    <svg viewBox="0 0 900 500" className="relative hidden w-full sm:block" role="group" aria-label="Concept prerequisite map">
       <g aria-hidden="true">
         {concepts.flatMap((concept, conceptIndex) => concept.prerequisites.map((prerequisite, edgeIndex) => {
           const from = positions[prerequisite];
