@@ -1,4 +1,4 @@
-import { listClassMembers } from "@/features/classes/classes";
+import { ClassJoinError, listClassMembers } from "@/features/classes/classes";
 import { getTeacherSession } from "@/lib/auth/teacher-session";
 import { apiFailure, apiSuccess } from "@/types/api";
 
@@ -18,6 +18,9 @@ export async function GET(
     }
     return Response.json(apiSuccess({ members }));
   } catch (error) {
-    return Response.json(apiFailure("MEMBERS_FAILED", error instanceof Error ? error.message : "Members could not be listed."), { status: 500 });
+    if (error instanceof ClassJoinError && error.code === "CLASS_NOT_FOUND") {
+      return Response.json(apiFailure("CLASS_NOT_FOUND", "That class was not found."), { status: 404 });
+    }
+    return Response.json(apiFailure("MEMBERS_FAILED", "Members could not be listed. Try again."), { status: 500 });
   }
 }
