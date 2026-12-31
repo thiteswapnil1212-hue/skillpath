@@ -5,10 +5,12 @@ self.EventSource = undefined;
 self.importScripts = undefined;
 self.indexedDB = undefined;
 self.caches = undefined;
+self.Worker = undefined;
+self.SharedWorker = undefined;
 
 const MAX_WORKER_OUTPUT_CHARS = 64 * 1024;
 
-self.onmessage = (event) => {
+self.onmessage = async (event) => {
   const { id, code, stdin } = event.data ?? {};
   if (typeof id !== "number" || typeof code !== "string") {
     self.postMessage({ id, ok: false, error: "The JavaScript worker received an invalid request." });
@@ -61,7 +63,21 @@ self.onmessage = (event) => {
   const input = () => (stdinIndex < stdinLines.length ? stdinLines[stdinIndex++] : "");
 
   try {
-    new Function("console", "stdin", "input", `"use strict";\n${code}`)(capturedConsole, stdinText, input);
+    // Shadow worker/network constructors so student code cannot spawn a
+    // nested Worker/Blob that regains fetch, and await async code so
+    // output after an await is not lost. Same-realm execution is still
+    // not a true security boundary (see audit P0 on hidden tests).
+    const run = new Function(
+      "console", "stdin", "input",
+      "Worker", "SharedWorker", "fetch", "XMLHttpRequest", "WebSocket",
+      "EventSource", "importScripts", "indexedDB", "caches", "self", "globalThis",
+      `"use strict"; return (async () => {\n${code}\n})();`,
+    );
+    await run(
+      capturedConsole, stdinText, input,
+      undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined,
+    );
     self.postMessage({ id, ok: true, output: output.join("\n") });
   } catch (error) {
     self.postMessage({ id, ok: false, output: output.join("\n"), error: error instanceof Error ? error.message : String(error) });
