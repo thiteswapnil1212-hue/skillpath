@@ -1,12 +1,12 @@
 /* SkillPath offline shell.
  * Honest scope: pages you have already opened (app shell, learn, arena,
- * glossary, practice) keep working offline from cache. Python code runs
- * in the browser via Pyodide, which needs its first online load; after
- * that the worker script is cached too. API calls are never cached —
+ * glossary, practice) keep working offline from cache. Python needs
+ * network for the Pyodide runtime (cross-origin CDN assets are never
+ * cached here), so Python does not run offline. API calls are never cached —
  * offline, they fail honestly instead of serving stale data as fresh.
  * Bump CACHE_VERSION to invalidate old caches on deploy.
  */
-const CACHE_VERSION = "skillpath-v1";
+const CACHE_VERSION = "skillpath-v2";
 const CORE_PAGES = ["/", "/learn", "/arena", "/glossary", "/practice", "/offline", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
@@ -36,8 +36,13 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => undefined);
+          // Only successful public pages are cached. Caching every
+          // navigation (signed-in pages included, no ok check) leaked
+          // one student's pages to the next user of a shared device.
+          if (response.ok && response.type === "basic" && CORE_PAGES.includes(url.pathname)) {
+            const copy = response.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => undefined);
+          }
           return response;
         })
         .catch(async () => {
@@ -48,11 +53,28 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Unhashed worker scripts are network-first so a fixed worker is
+  // never pinned stale by cache-first serving.
+  if (url.pathname === "/js-worker.js" || url.pathname === "/pyodide-worker.js") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok && response.type === "basic") {
+            const copy = response.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => undefined);
+          }
+          return response;
+        })
+        .catch(() => caches.match(request)),
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(request).then((cached) => {
       const network = fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && response.type === "basic") {
             const copy = response.clone();
             caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy)).catch(() => undefined);
           }
