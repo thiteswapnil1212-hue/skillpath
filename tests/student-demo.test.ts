@@ -18,19 +18,26 @@ afterEach(async () => {
 });
 
 describe("demo student profiles", () => {
-  it("keeps the student login as a demo gate when Supabase is not configured", () => {
+  it("keeps production demo off unless explicitly enabled", () => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
-
-    expect(isStudentDemoModeEnabled()).toBe(true);
-  });
-
-  it("turns demo access off only when the flag is explicitly false", () => {
+    vi.stubEnv("STUDENT_DEMO_MODE", "");
+    expect(isStudentDemoModeEnabled()).toBe(false);
     vi.stubEnv("STUDENT_DEMO_MODE", "false");
+    expect(isStudentDemoModeEnabled()).toBe(false);
+    vi.stubEnv("STUDENT_DEMO_MODE", "yes");
     expect(isStudentDemoModeEnabled()).toBe(false);
     vi.stubEnv("STUDENT_DEMO_MODE", "true");
     expect(isStudentDemoModeEnabled()).toBe(true);
+  });
+
+  it("demo is opt-in fail-closed even in local development", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("STUDENT_DEMO_MODE", "");
+    expect(isStudentDemoModeEnabled()).toBe(false);
+    vi.stubEnv("STUDENT_DEMO_MODE", "true");
+    expect(isStudentDemoModeEnabled()).toBe(true);
+    vi.stubEnv("STUDENT_DEMO_MODE", "false");
+    expect(isStudentDemoModeEnabled()).toBe(false);
   });
 
   it("reuses an existing profile for the same normalized email without storing a password", async () => {
