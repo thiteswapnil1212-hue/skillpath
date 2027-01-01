@@ -319,11 +319,6 @@ export async function POST(request: Request): Promise<Response> {
     return respond(apiFailure(code === "UNAUTHENTICATED" ? code : "FORBIDDEN", code === "UNAUTHENTICATED" ? "Sign in as a teacher before uploading course material." : "Question generation needs a signed-in teacher account. It is not available in demo mode."), code === "UNAUTHENTICATED" ? 401 : 403);
   }
 
-  const declaredLength = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_DOCUMENT_BYTES + 1024 * 1024) {
-    return respond(apiFailure("DOCUMENT_TOO_LARGE", "Documents must be 50 MB or smaller."), 413);
-  }
-
   // Reject oversized uploads from the declared length BEFORE multipart
   // parsing buffers the whole body into memory.
   const declaredLength = Number(request.headers.get("content-length") ?? 0);
