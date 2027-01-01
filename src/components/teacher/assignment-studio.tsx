@@ -662,7 +662,7 @@ export function AssignmentStudio() {
                     const checked = selectedClassIds.includes(item.id);
                     return <label key={item.id} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${checked ? "border-brand bg-brand/[.08] text-ink" : "border-[var(--line)] text-white/70"}`}><input type="checkbox" checked={checked} onChange={() => { setAudienceConfirmed(true); setSelectedClassIds((current) => checked ? current.filter((id) => id !== item.id) : [...current, item.id]); }} className="accent-[#e8bd64]" />{item.name}</label>;
                   })}</div>
-                </fieldset>}
+                </fieldset>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-4">
